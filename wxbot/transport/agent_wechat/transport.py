@@ -517,7 +517,7 @@ class AgentWeChat(Watch):
         if self._identity_mismatch:
             return False  # refuse ingestion while account identity does not match self.me
         mid, chat = data.get("messageId"), data.get("threadId")
-        if not mid or (chat and chat not in self.targets):
+        if not mid or (chat and not self._watches_relay_or_chat(chat)):
             return True
         mid_s = str(mid)
         if mid_s in self._seen:
@@ -537,7 +537,7 @@ class AgentWeChat(Watch):
                 if attempt + 1 == BUILD_ATTEMPTS:
                     return False  # transient: worker holds watermark and retries
                 time.sleep(1.0)
-        if msg.get("threadId") not in self.targets:
+        if not self._watches_relay_or_chat(msg.get("threadId")):
             return True
         if msg.get("direction") == "outgoing" and self._is_echo(msg, origin=data.get("origin")):
             self._remember_seen(mid_s)

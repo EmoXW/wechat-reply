@@ -41,6 +41,7 @@ from ..infra.net import card_url
 from ..media import emoticons, stt, videos
 from ..readers import channels
 from . import prompts
+from .relay import PrivateRelay
 from .delivery import Delivery, server_id
 from .understand import command, format_file, media_quote_note, spot_offline, understand, voice_waiting
 
@@ -136,6 +137,8 @@ class Pipeline:
         self.activation_seed_at = 0.0  # when the first manual send after an attach (the seed) was captured
         self.delivery = Delivery(self.store, self.transport, lambda: self.r, self._stopped, self._memorize,
                                  dry_run=self.dry_run)
+        self.relay = PrivateRelay(store, transport, lambda: self.cfg,
+                                  lambda: self._stopped() or self.delivery.closing.is_set(), dry_run)
         self.red_packets = red_packet.RedPacketManager(
             lambda: self.cfg, lambda: self.profiles, self.store, self.transport, dry_run=self.dry_run,
             on_claimed=self._on_red_packet_claimed,
@@ -156,7 +159,7 @@ class Pipeline:
     def on_message(self, ev):
         """From the source worker thread, for every message in a watched chat."""
         self._queue(ev["chat"])  # before a red packet is grabbed: the thank-you goes through it
-        if not ev.get("is_self") and (ev.get("red_packet") or ev.get("app_type") == 2001):
+        if not self.relay.handles(ev) and not ev.get("is_self") and (ev.get("red_packet") or ev.get("app_type") == 2001):
             ev.setdefault("red_packet", {"message_id": ev.get("message_id") or ev.get("local_id"),
                                          "wishing": ev.get("title") or ""})
             self.red_packets.consider(
@@ -211,7 +214,7 @@ class Pipeline:
         back = 0
         for row in self.store.inbox_take():
             ev, chat = row["event"], row["chat"]
-            why = ("unreadable" if ev is None else "chat no longer watched" if chat not in self.transport.mode
+            why = ("unreadable" if ev is None else "chat no longer watched" if chat not in self.transport.mode and not self.relay.handles({"chat": chat})
                    else "its reply was already going out" if row["state"] == "sending"
                    else f"unfinished after {row['resumed']} restarts" if row["resumed"] >= MAX_RESUMES else "")
             if why:
@@ -236,7 +239,7 @@ class Pipeline:
         threading.Thread(target=self.delivery.flush_pending, name="flush", daemon=True).start()
 
     def _on(self, chat, ev):
-        return self.store.is_on(chat, ev.get("reply"))
+        return not self.relay.handles({"chat": chat}) and self.store.is_on(chat, ev.get("reply"))
 
     def _stopped(self):
         """`touch data/STOP` pauses every reply."""
@@ -424,6 +427,8 @@ class Pipeline:
                 except Exception as e:
                     log(f"[{chat}] red packet thank failed: {type(e).__name__}: {e}")
                 continue
+            if self._relay_event(first):
+                continue
             if first.get("is_self") or first.get("_rp_handled"):
                 self._record_only(chat, first)
                 last = last if first.get("is_self") else first
@@ -439,6 +444,8 @@ class Pipeline:
                     break
                 if ev.get("_kind") == "red_packet_thank":
                     thanks.append(ev)
+                    continue
+                if self._relay_event(ev):
                     continue
                 if ev.get("is_self") or ev.get("_rp_handled"):
                     self._record_only(chat, ev)
@@ -456,6 +463,20 @@ class Pipeline:
                     self._thank_red_packet(chat, tk)
                 except Exception as e:
                     log(f"[{chat}] red packet thank failed: {type(e).__name__}: {e}")
+
+    def _relay_event(self, ev):
+        if not self.relay.handles(ev):
+            return False
+        try:
+            if not ev.get("_resumed"):
+                self._add(ev["chat"], ev, "assistant" if ev.get("is_self") else "user",
+                          ev.get("text") or f"[{ev.get('type', '消息')}]", None, ev["time"], False,
+                          type=ev.get("type"), relay=True, **server_id(ev))
+            self.relay.process(ev)
+        except Exception as e:
+            log(f"private relay: processing failed ({type(e).__name__})")
+        self.delivery.settle(self._turn([ev]))
+        return True
 
     def _take(self, chat, ev, ingest):
         """Record one message. One that can't be (bot.db busy) must not take the chat's worker down with it: it is left
@@ -1128,4 +1149,6 @@ class Pipeline:
         return "发「开启」（文字或语音）再打开。" if spoken else "发「开启」再打开。"
 
     def deliver_proactive(self, chat, text, source="proactive", **meta) -> str:
+        if self.relay.handles({"chat": chat}):
+            return "skipped_relay"
         return self.delivery.deliver_proactive(chat, text, source=source, **meta)

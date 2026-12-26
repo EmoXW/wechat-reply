@@ -19,3 +19,5 @@ __pycache__/
 /site/panel/static/
 # built packages (scripts/build_wheel.py)
 /dist/
+# Native desktop build products and downloaded runtimes
+/desktop/build/

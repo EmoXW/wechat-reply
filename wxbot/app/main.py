@@ -11,7 +11,7 @@ import time
 from ai import usage
 
 from .. import __version__
-from ..core.config import MOVED, load_config, local_config_path, validate_config
+from ..core.config import MOVED, load_config, local_config_path, relay_handles_chat, validate_config
 from ..core.log import log
 from ..core.paths import DATA, PACKAGED, ROOT, SETUP_CMD
 from ..features import deep_analysis, records
@@ -44,6 +44,8 @@ def _bind_bot_account(store, wechat, kind: str):
 
 
 def _is_chat_on(store, transport, chat):
+    if relay_handles_chat(getattr(transport, "cfg", {}) or {}, chat):
+        return False
     mode = transport.mode  # one snapshot: a config reload replaces it
     return chat in mode and store.is_on(chat, mode[chat])
 

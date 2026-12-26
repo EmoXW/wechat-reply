@@ -120,7 +120,7 @@ function providerPage(p) {
   const decRow = p.decisions_url ? settingRow("sys", `providers.${p.id}.decisions_url`,
     { value: p.decisions_url, source: p.decisions_url_local ? "local" : "default", default: p.decisions_url_default },
     { label: "打分接口地址", help: "默认跟着接口地址走；代理把 Decisions API 放在别的路径时改这里" }) : "";
-  return cred + info + foldSecHtml(`prov_adv|${p.id}`, "高级设置", "自定义代理或网关地址", urlRow + decRow);
+  return cred + (p.custom ? providerManageHtml(p) : "") + info + providerCatalogSection(p) + foldSecHtml(`prov_adv|${p.id}`, "高级设置", "自定义代理或网关地址", urlRow + decRow);
 }
 
 const DECISIONS_HELP = "OpenAI 和 Gemini 有专门的打分接口，直接返回概率。其他供应商没有，标着「模拟打分」：由对话模型自己写出概率，没那么准，也稍慢";
@@ -134,13 +134,16 @@ function modelPairHtml(scope, path, effUse, r, hidden = false) {
   const provs = (state.config?.models?.providers || []).filter(p => p.can.includes(r.needs) || p.id === pid);
   const provOpts = provs.map(p => [p.id, p.label + (p.can.includes(r.needs) ? "" : "（不支持）")
     + (emulatedOn(p, r.needs) && p.can.includes(r.needs) ? "（模拟打分）" : "") + (p.set ? "" : "（未配 Key）")]);
-  const ph = (provs.find(p => p.id === pid)?.suggest || {})[r.needs] || "如 gpt-6.2-sol";
+  const provider = provs.find(p => p.id === pid);
+  const ph = (provider?.suggest || {})[r.needs] || "如 gpt-6.2-sol";
   return `<div class="cfg-field model-pair" data-scope="${scope}" data-path="${esc(path)}" data-type="model" data-needs="${esc(r.needs)}" data-orig="${esc(JSON.stringify(effUse))}"${hidden ? " hidden" : ""}>
     ${rowHtml(`<div class="set-title-row"><span class="set-title">供应商</span>${keyHtml(path)}</div>`
         + helpHtml(r.needs === "decisions:text" ? DECISIONS_HELP : ""),
       popupHtml(provOpts, pid, { cls: "mdl-src", attrs: 'onchange="modelSrcChanged(this)"' }))}
     ${rowHtml(`<div class="set-title-row"><span class="set-title">模型 ID</span></div>`,
-      `<span class="ios-inline-wrap"><input type="text" class="ios-inline-in mdl-name" style="width:${inlineW(name || ph, 10)}" value="${esc(name)}" placeholder="${ph}"></span>`)}
+      `<span class="model-id-controls"><span class="ios-inline-wrap"><input type="text" class="ios-inline-in mdl-name" style="width:${inlineW(name || ph, 10)}" value="${esc(name)}" placeholder="${esc(ph)}"></span>
+        <button type="button" class="ios-btn sm mdl-pick" onclick="openProviderModelPicker(this)"
+          ${provider && ["chat", "responses"].includes(provider.api) ? "" : 'disabled title="请先选择支持模型列表的供应商；也可手动填写"'}>选择模型</button></span>`)}
   </div>`;
 }
 
@@ -334,6 +337,11 @@ function viewSystemModels(c) {
   const { roles, providers } = c.models;
   const local = c.shared_local?.models || {}, defs = c.shared_defaults?.models || {};
 
+  if (state.sub === "newprovider:") return notice() + subPageHtml("模型与密钥", "添加供应商", providerFormHtml());
+  if (state.sub?.startsWith("editprovider:")) {
+    const p = providers.find(x => `editprovider:${x.id}` === state.sub);
+    if (p?.custom) return notice() + subPageHtml("模型与密钥", "编辑供应商", providerFormHtml(p));
+  }
   if (state.sub?.startsWith("provider:")) {
     const p = providers.find(x => `provider:${x.id}` === state.sub);
     if (p) return notice() + subPageHtml("模型与密钥", p.label, providerPage(p));
@@ -382,15 +390,15 @@ function viewSystemModels(c) {
   const idleProvs = providers.filter(p => !p.used_by.length);
 
   return notice()
-    + pageHead("模型与密钥", "先配置服务商的 API Key，再决定各类任务交给哪个模型")
+    + pageHead("模型与密钥", "先配置服务商的 API Key，再决定各类任务交给哪个模型",
+        `<button type="button" class="ios-btn pri" onclick="goSub('models', 'newprovider:')">添加供应商</button>`)
     + (replyRole ? secHtml("主力模型", roleRow(replyRole),
         `默认同时服务${["回复", ...followRoles.map(r => r.label)].join("、")}；单个会话可在其「配置」里覆盖。`) : "")
     + (specialRoles.length ? secHtml("专用模型", specialRoles.map(roleRow).join(""), "这几项需要专门的多模态、打分或语音转写接口，各自独立指定模型。") : "")
     + (followRoles.length ? foldSecHtml("models|follow", "按用途单独指定", followSummary, followRoles.map(roleRow).join("")) : "")
     + (usedProvs.length ? secHtml("正在使用的供应商", usedProvs.map(provRow).join("")) : "")
     + (idleProvs.length ? foldSecHtml("models|idle_provs", "其他可用供应商", idleProvs.map(p => p.label).join("、"),
-        idleProvs.map(provRow).join("")
-        + `<div class="set-row"><div class="set-lbl"><div class="set-help">要接入其他 OpenAI 兼容接口（如自建 vLLM / Ollama），在 <code>config.local.toml</code> 添加 <code>[providers.名字]</code> 写上 <code>api = "chat"</code> 和 <code>base_url</code> 即可自动出现。</div></div></div>`) : "");
+        idleProvs.map(provRow).join("")) : "");
 }
 
 async function goSub(sysTab, subKey) {

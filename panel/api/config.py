@@ -139,6 +139,11 @@ def save_system_config(body: dict, root: str = ROOT, db_path: str | None = None)
                     raise ValueError("local 原生客户端通道仅支持 macOS")
             toml_edit.nested_set(new_local, segs, coerced)
 
+        if any(p == "relay" or p.startswith("relay.") for p in updates):
+            relay = _merge(copy.deepcopy(defaults), copy.deepcopy(new_local)).get("relay") or {}
+            bound = shared.get_store(db_path).get_state("bot_account")
+            if bound and relay.get("owner") == bound:
+                raise ValueError("管理员必须是另一个微信账号，不能选择助手自己")
         new_raw = toml_edit.patch_toml_text(raw, new_local)
         mtime = write_local_config(new_raw, base_path=base_p)
 

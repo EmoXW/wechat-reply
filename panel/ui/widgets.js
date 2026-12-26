@@ -417,6 +417,11 @@ function modelSrcChanged(sel) {
   if (!name) return;
   // the provider's usual model for this kind of role (DeepSeek's asr, 豆包语音's bigmodel …) is filled in and saved
   const p = (state.config?.models?.providers || []).find(x => x.id === sel.value);
+  const pick = field.querySelector(".mdl-pick");
+  if (pick) {
+    pick.disabled = !p || !["chat", "responses"].includes(p.api);
+    pick.title = pick.disabled ? "此供应商可使用推荐型号或手动填写模型 ID" : "获取并搜索此供应商的模型";
+  }
   const hint = (p?.suggest || {})[field.dataset.needs || "generate"] || "";
   name.value = hint;
   name.placeholder = hint || "填上模型 ID";

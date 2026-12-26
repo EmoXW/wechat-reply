@@ -17,6 +17,7 @@ from ..transport import base as transport_base
 
 # Every module that registers something on import. A new reader, feature or config table goes here.
 BUILTIN = (
+    "wxbot.app.relay",          # private-chat human relay config
     "wxbot.readers.web",        # 链接解析 and 公众号; the [links] table (readers/sites.py)
     "wxbot.features.abilities",  # what the reply model is told it can do here
     "wxbot.features.links",     # 链接阅读回复工具 (read_link)

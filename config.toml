@@ -20,6 +20,10 @@ transport = "agent-wechat"  # "agent-wechat": the agent-wechat daemon, signed in
 agent_wechat_url = "http://127.0.0.1:6174"
 agent_wechat_account = ""   # agent-wechat account ID or alias; empty: the sole account (required when multiple exist)
 
+[relay]                     # explicit private-chat human relay; see docs/private-relay.md
+enabled = false
+owner = ""                  # B: exact WeChat conversation ID, never a nickname
+
 [reply]
 debounce_seconds = 2        # wait this long after the last message of a burst, then reply once
 history_hours = 12          # conversation window sent to the LLM

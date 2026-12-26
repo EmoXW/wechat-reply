@@ -22,7 +22,7 @@ from typing import Protocol
 from urllib.parse import urlsplit
 
 from ..core import schema
-from ..core.config import is_group_chat
+from ..core.config import is_group_chat, relay_handles_chat
 from ..core.log import log
 from ..core.paths import DATA
 from ..infra.runtime import atomic_write
@@ -189,6 +189,11 @@ def chat_modes(contacts, cfg) -> dict[str, str]:
     mode = {u: "never" for u in contacts.resolve(cfg.get("listen") or [])}
     mode.update({u: "mention" for u in contacts.resolve(cfg.get("mention") or [])})
     mode.update({u: "always" for u in contacts.resolve(cfg.get("chats") or [])})
+    relay = cfg.get("relay") or {}
+    if relay.get("enabled"):
+        for uid in set(contacts.by_user) | set(mode) | {relay.get("owner", "")}:
+            if relay_handles_chat(cfg, uid):
+                mode[uid] = "never"  # all private chats belong to the human relay
     return mode
 
 
@@ -267,6 +272,10 @@ class Watch:
             log("watching no chats yet: add one in the panel (http://127.0.0.1:8766/agent)")
             return
         log("watching:", ", ".join(f"{self.contacts.name(u)} ({u}) [{self.mode[u]}]" for u in sorted(self.targets)))
+
+    def _watches_relay_or_chat(self, chat):
+        # New private threads must arrive immediately, before a contact-book refresh.
+        return chat in self.targets or relay_handles_chat(self.cfg, chat)
 
     def _compute_targets(self, cfg) -> tuple[dict[str, str], set[str]]:
         mode = chat_modes(self.contacts, cfg)

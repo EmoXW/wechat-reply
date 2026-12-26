@@ -16,9 +16,9 @@ const stored = k => { try { return localStorage.getItem(k); } catch { return nul
 const store = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const TABS = ["chat", "facts", "episodes", "reminders", "plugins", "logs", "config"];
 
-// Uniform 2px-stroke SF-Symbols-style inline SVGs (no raw emojis or single-character badges)
+// Uniform 1.5px-stroke SF-Symbols-style inline SVGs (no raw emojis or single-character badges)
 const _svg = (paths, sz = 14) =>
-  `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  `<svg class="ui-line-icon" width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths.replaceAll('fill="currentColor"', 'fill="none"').replaceAll('stroke="none"', 'stroke="currentColor"')}</svg>`;
 
 const UI_ICONS = {
   // App sidebar & 系统设定 categories
@@ -120,6 +120,7 @@ const SYS_GROUPS = [
     { id: "media", label: "媒体与内容", tint: "#FF891B" },
   ],
   [
+    { id: "relay", icon: "chat", label: "私聊中转", tint: "#23C856" },
     { id: "memory", label: "记忆", tint: "#5A59E7" },
     { id: "proactive", label: "提醒", tint: "#FF3559" },
     { id: "red_packet", label: "抢红包", tint: "#F2552C" },
@@ -510,6 +511,8 @@ function sysSubTitle() {
   const [kind, id] = [s.slice(0, i), s.slice(i + 1)];
   const find = list => (list || []).find(x => x.id === id);
   if (kind === "prompt") return SYS_PAGES[state.sysTab]?.sections.flatMap(sec => sec.fields).find(f => f.path === id)?.label || id;
+  if (kind === "newprovider") return "添加供应商";
+  if (kind === "editprovider") return "编辑供应商";
   if (kind === "provider") return find(c.models?.providers)?.label || id;
   if (kind === "role") return find(c.models?.roles)?.label || id;
   if (kind === "source") return find(c.sources)?.name || id;
@@ -558,6 +561,7 @@ function sysCategoryBadges(c) {
 // up when called: the settings scripts, overview.js and stickers.js load after this file.
 const SYS_VIEWS = {
   overview: () => overviewHtml(),
+  relay: c => relaySettingsHtml(c),
   models: c => viewSystemModels(c),
   chat: () => viewSysPage("chat"),
   group: () => viewSysPage("group"),
@@ -612,6 +616,7 @@ function renderSystemTab() {
   if (mascot) $("#sysScroll .mascot")?.replaceWith(mascot);
   showSelectedNav(".sys-nav-item.on");
   if (phoneMode.matches && menuTop) $(".sys-categories").scrollTop = menuTop;
+  if (state.sysTab === "relay") loadRelayContacts();
   if (state.sysTab === "stickers") applyStickerView();
   if (state.sysTab === "stats") renderStatsView();
   if (top) $("#sysScroll").scrollTop = top;

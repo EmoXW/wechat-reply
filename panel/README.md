@@ -6,6 +6,15 @@ scripts/install.sh panel         # or keep it running in the background under la
 uvx wechat-reply panel           # from the installed package; `setup` keeps it running in the background
 ```
 
+系统设定 → 模型与密钥 → 添加供应商 (`ui/providers.js`, `api/providers.py`) creates OpenAI-compatible
+providers directly in the panel, with immutable IDs, editable labels/protocols/endpoints, credentials saved
+through the existing secret endpoint, and deletion blocked while any model references the provider.
+Saved compatible providers expose GET /models through a credential-isolated server endpoint; model controls
+open a searchable picker shared by global roles, per-chat overrides and plugin models, with manual ID fallback.
+
+系统设定 → 私聊中转 (`ui/relay.js`) lets the owner select one administrator from the private-contact directory
+and enable a global human relay. It saves `[relay] enabled/owner` through the existing config API; no peer list is needed.
+
 One sidebar, Agent管理面板: every recorded chat (newest first; + in the header opens a WeChat-style picker of the bot
 account's chats, read live from the transport by `/api/agent/directory`: recent conversations, then groups and
 friends, the watched ones marked 已添加, with a typed ID as the fallback) and 系统设定 pinned at

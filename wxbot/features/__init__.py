@@ -310,6 +310,7 @@ _TOOLS: dict[str, ToolProvider] = {}
 _REPLY_FEATURES: dict[str, ReplyFeature] = {}
 _ABILITIES: dict[str, Ability] = {}  # of what is neither a reply feature nor a pusher
 NO_ABILITY = {  # config tables that are not something the bot does for a chat
+    "relay": "human-to-human private-chat routing",
     "wechat": "how WeChat is reached", "media": "fetching media", "reply": "when and how it answers",
     "group": "when it speaks up in a group", "housekeeping": "logs and old files",
 }

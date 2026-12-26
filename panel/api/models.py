@@ -171,7 +171,8 @@ def models_view(cfg: dict, local: dict | None = None, defaults: dict | None = No
     needs = sorted({r.needs for r in ai.ROLES.values()})
     rank = {pid: i for i, pid in enumerate(ai_registry.PROVIDERS)}  # built-ins in PROVIDERS order, own ones after
     for pid, p in sorted(ai.providers(cfg).items(), key=lambda kv: (kv[0] not in used, rank.get(kv[0], len(rank)), kv[0])):
-        row = {"id": pid, "label": p.get("label") or pid, "api": p.get("api", ""), "help": p.get("help", ""),
+        row = {"id": pid, "custom": pid not in ai_registry.PROVIDERS and pid not in ((defaults or {}).get("providers") or {}) and pid in own,
+               "label": p.get("label") or pid, "api": p.get("api", ""), "help": p.get("help", ""),
                "can": [n for n in needs if ai_registry.can(p, n)],
                "native": [n for n in needs if not n.startswith("decisions:") or ai_registry.decisions_mode(p, n[10:]) == "native"],
                "suggest": p.get("suggest") or {}, "thinking": bool(p.get("thinking")),

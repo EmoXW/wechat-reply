@@ -93,6 +93,23 @@ def is_group_chat(chat: str) -> bool:
     return bool(chat) and str(chat).endswith(("@chatroom", "@im.chatroom"))
 
 
+# Built-in service accounts are not people; never feed them through a human relay.
+RELAY_SYSTEM_CHATS = frozenset({
+    "filehelper", "weixin", "fmessage", "newsapp", "medianote", "qqmail", "tmessage",
+    "qmessage", "floatbottle", "lbsapp", "shakeapp", "notifymessage", "brandsessionholder",
+    "notification_messages", "notification_messages_holder", "weixingame", "weixinreminder",
+})
+
+
+def is_relay_private_chat(chat: str) -> bool:
+    return bool(chat and not is_group_chat(chat) and not chat.startswith("gh_")
+                and chat not in RELAY_SYSTEM_CHATS)
+
+
+def relay_handles_chat(cfg: dict, chat: str) -> bool:
+    return bool((cfg.get("relay") or {}).get("enabled") and is_relay_private_chat(chat))
+
+
 def chat_profile(cfg, chat: str, resolved: dict[str, dict] | None = None) -> dict:
     """Return a chat's merged profile from [chat_profiles], or {} if not in the allowlist."""
     table = resolved if resolved is not None else (cfg.get("chat_profiles") or {})

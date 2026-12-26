@@ -9,6 +9,12 @@ listen = []                 # watched and recorded, start 关闭
 # [wechat]
 # transport = "local"       # the official macOS client instead of agent-wechat (README "Local transport")
 
+# Private-chat human relay (A -> bot C -> owner B; B quotes the relay to reply to A).
+# All private chats bypass AI regardless of their saved 开启/关闭 state. data/STOP still pauses sends.
+# [relay]
+# enabled = true
+# owner = "wxid_b"
+
 [llm]
 location = { country = "CN", region = "Beijing", city = "Beijing" }   # where "today's weather" is
 # system_prompt = """…"""   # who the bot is and how it talks

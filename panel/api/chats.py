@@ -8,7 +8,7 @@ from panel.api import plugins as plugins_api
 from panel.api import shared
 from wxbot import features, transport
 from wxbot.core.config import (chat_group_cfg, chat_llm_cfg, chat_memory_enabled, chat_proactive_enabled, chat_profile,
-                               chat_quiet_hours, chat_timezone, is_group_chat, load_config)
+                               chat_quiet_hours, chat_timezone, is_group_chat, is_relay_private_chat, load_config)
 from wxbot.core.log import log
 from wxbot.core.store import PROFILE_IDS_KEY, Store
 from wxbot.features import chat_attached_plugins, chat_plugin_cfg, red_packet, weather
@@ -81,7 +81,8 @@ def chat_directory(cfg: dict | None = None, fetch=None) -> dict:
     except Exception as e:
         return {"chats": [], "error": f"读取微信通讯录失败：{e}"}
     wanted = {str(w).strip() for k in ("chats", "mention", "listen") for w in (cfg.get(k) or [])}
-    return {"chats": [{**r, "watched": r["chat"] in wanted or r["name"] in wanted} for r in rows], "error": None}
+    return {"chats": [{**r, "watched": r["chat"] in wanted or r["name"] in wanted,
+                       "relay_eligible": not r.get("is_group") and is_relay_private_chat(r["chat"])} for r in rows], "error": None}
 
 
 def profile_key_for(chat: str, local_profiles: dict, st: Store, known: dict, bot_names: dict) -> tuple[str, bool]:

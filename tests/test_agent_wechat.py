@@ -777,6 +777,26 @@ class TestRun(Base):
                 vfetch({"message_id": "v1"}, out_mp4, {"video": {"max_duration_seconds": 300}})
         self.assertFalse(os.path.exists(out_mp4))
 
+    def test_global_relay_receives_a_new_private_thread_without_watch_lists(self):
+        routes = base_routes({("GET", f"/accounts/{A}/messages/relay_new"): Resp(body={
+            "id": "relay_new", "threadId": "wxid_new_friend", "senderId": "wxid_new_friend",
+            "type": 1, "body": "hello", "createdAt": "2026-01-01T12:00:00Z", "direction": "incoming",
+        })})
+        t = self.make(routes, cfg(chats=[], mention=[], relay={"enabled": True, "owner": "wxid_admin"}))
+        self.assertNotIn("wxid_new_friend", t.targets)
+        got = []
+        ev = {"kind": "message.committed", "data": {"messageId": "relay_new", "threadId": "wxid_new_friend"}}
+        self.assertTrue(t._handle(ev, got.append))
+        self.assertEqual([(e["chat"], e["text"], e["reply"]) for e in got],
+                         [("wxid_new_friend", "hello", "never")])
+        self.assertTrue(t._handle({"kind": "message.committed", "data": {
+            "messageId": "ignore_group", "threadId": "unwatched@chatroom"}}, got.append))
+        self.assertEqual(len(got), 1)
+        t.reload_config(cfg(chats=[], mention=[]))
+        self.assertTrue(t._handle({"kind": "message.committed", "data": {
+            "messageId": "disabled", "threadId": "wxid_other"}}, got.append))
+        self.assertEqual(len(got), 1)
+
     def test_starts_without_any_chat_and_watches_the_first_one_added(self):
         """A new install has no chats when its account signs in: the bot must wait for one, not exit."""
         t = self.make(base_routes(), cfg(chats=[], mention=[]))

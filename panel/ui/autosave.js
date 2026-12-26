@@ -49,7 +49,7 @@ function onConfigKeydown(e) {
 const dirtyFields = () => [...document.querySelectorAll(".cfg-field[data-dirty='1']")];
 const hasUnsavedFields = () => dirtyFields().length > 0 || [...document.querySelectorAll(".secret input")].some(i => i.value);
 const hasDirtyConfig = () => hasUnsavedFields()
-  || Boolean(document.querySelector(".stk[data-dirty='1'], .sk-form[data-dirty='1']"));
+  || Boolean(document.querySelector(".stk[data-dirty='1'], .sk-form[data-dirty='1'], .provider-form[data-dirty='1']"));
 
 function markField(field, state_, msg = "") {
   field.dataset.dirty = state_ === "saved" || state_ === null ? "0" : "1";
@@ -147,7 +147,7 @@ function syncToast(res, msg = "已保存") {
 
 const configShown = () => state.view === "system" || (state.view === "chat" && ["config", "plugins"].includes(state.tab));
 const typing = () => Boolean(document.activeElement?.closest?.("#body") && document.activeElement.matches("input:not([type=checkbox]), textarea"));
-const canRedraw = () => configShown() && !hasUnsavedFields() && !_pendingWrites && !typing() && !_foldsRunning.size && !_dlg.open;
+const canRedraw = () => configShown() && !hasUnsavedFields() && !document.querySelector(".provider-form[data-dirty='1']") && !_pendingWrites && !typing() && !_foldsRunning.size && !_dlg.open;
 const redrawConfig = () => {
   _needRedraw = false;
   if (state.view === "system") renderSystemConfig();
@@ -277,6 +277,7 @@ async function saveSecret(el, remove = false) {
     if (input) input.value = "";
     const qrSrc = state.config?.sources?.find(s => s.id === _sourceQr.source);
     if (_sourceQr.open && qrSrc?.auth?.paste?.key === key) stopSourceQr(false, { notify: false });
+    invalidateProviderCatalogForKey(key);
     state.config = res.config;
     saved(remove ? "已删除" : "已保存");
     renderSidebar();

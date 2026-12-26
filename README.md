@@ -15,7 +15,7 @@
 
 **[在线体验 →](https://hanssjtu.github.io/wechat-reply/)** 不用安装，在网页里和助手聊两句，旁边就是真实的管理面板。
 
-[![Release](https://img.shields.io/github/v/release/HansSJTU/wechat-reply?style=flat-square)](https://github.com/HansSJTU/wechat-reply/releases)
+[![Release](https://img.shields.io/github/v/release/EmoXW/wechat-reply?style=flat-square)](https://github.com/EmoXW/wechat-reply/releases)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-1E293B?style=flat-square)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux-1E293B?style=flat-square)](#快速开始)
 [![Providers](https://img.shields.io/badge/模型厂商-14_国内外主流-059669?style=flat-square)](#模型推荐)
@@ -33,6 +33,29 @@ https://github.com/user-attachments/assets/00425c0c-0069-4ba0-b0e5-473a80d71c48
     看高清版：<a href="https://www.bilibili.com/video/BV1CQk4z6ErK"><b>B站</b></a> · <a href="https://youtu.be/ymXeptGB1w8"><b>YouTube</b></a>
   </sub>
 </p>
+
+---
+
+## AIChat 桌面版
+
+本仓库基于 [HansSJTU/wechat-reply](https://github.com/HansSJTU/wechat-reply) 扩展，保留原项目功能与 GPL-3.0-or-later 许可证，新增 macOS 原生桌面管理器、私聊双向中转、自定义模型供应商与模型列表选择。
+
+**[下载 AIChat 1.0.4（Apple Silicon DMG）](https://github.com/EmoXW/wechat-reply/releases/download/desktop-v1.0.4/AIChat-1.0.4-arm64.dmg)** · [所有桌面版本](https://github.com/EmoXW/wechat-reply/releases) · [桌面版使用与构建](desktop/README.md)
+
+适用于 **Apple Silicon Mac，macOS 14+**。内置 Python、锁定的依赖与微信接入组件，基础启动无需 Docker、Homebrew 或系统 Python。
+
+1. 下载 DMG，将 **AIChat** 拖入「应用程序」并打开。
+2. 点击「一键启动」，在内嵌管理面板扫码登录助手微信。
+3. 使用 AI 时，在「系统设定 → 模型与密钥」添加供应商和密钥，点击「选择模型」获取并搜索型号；仅使用文字中转无需模型密钥。
+4. 使用中转时，在「私聊中转」勾选一个管理员并全局开启。好友 A → 助手 C → 管理员 B；B 引用中转消息回复后，由 C 发回 A。无需逐个勾选好友，当前支持私聊文字。[详细说明](docs/private-relay.md)
+
+![AIChat macOS 桌面界面预览](docs/assets/aichat-desktop.png)
+
+<sub>界面预览使用演示状态，不包含真实聊天数据。</sub>
+
+桌面版数据保存在 `~/Library/Application Support/AIChat`，更新 App 会保留配置、登录状态和聊天记录。关闭窗口后仍可通过菜单栏管理，退出 App 会停止它启动的服务。安装包使用本地 ad-hoc 签名，尚未经过 Apple Developer ID 签名和公证；首次打开时可能需要到「系统设置 → 隐私与安全性」允许打开。
+
+> 下方 `uvx`、PyPI 和上游 Docker 镜像的安装说明来自原项目，不包含本仓库新增的桌面版与中转功能。需要这些扩展请安装本仓库的 DMG；源码开发与重新打包见 [desktop/README.md](desktop/README.md)。在线体验也为上游演示。
 
 ---
 
@@ -137,6 +160,10 @@ uvx wechat-reply uninstall   # 移除后台服务和程序，配置、聊天记�
 
 **以前用一键脚本装在 `~/wechat-reply` 的**，直接运行 `uvx wechat-reply setup` 就会换成安装包，并接着用原来的配置和聊天记录。装在其他目录的，运行 `WECHAT_REPLY_DIR=原来的目录 uvx wechat-reply setup`。换好以后，那个目录里只有 `config.local.toml`、`secrets/` 和 `data/` 还在使用。
 
+### macOS 桌面 App：AIChat（本 fork）
+
+原生 SwiftUI 管理器，支持一键启停、菜单栏控制、内嵌管理面板和私聊中转设置、运行日志。使用项目原图标，提供 DMG 拖拽安装包，内置 Python 环境及微信接入组件。适用于 Apple Silicon Mac，macOS 14+。[使用与构建说明](desktop/README.md)。
+
 ### Linux 服务器部署
 
 > [!NOTE]
@@ -239,6 +266,8 @@ scripts/install.sh                # 机器人后台服务（日志：data/monito
 
 ## 核心功能
 
+**私聊双向中转（本 fork）**：在「系统设定 → 私聊中转」选择管理员 B 并全局开启，所有好友的私聊 A → 助手 C → B；B 引用回复后由 C 发回 A。群聊不参与，当前支持文字，开启期间全部私聊由人工接管。[配置与使用说明](docs/private-relay.md)。
+
 聊天记录、记忆和密钥均保存在本机。**只有开启机器人的会话才会调用云端模型或抓取链接**，将完成任务所需的聊天内容、媒体或记忆发给相应的服务商。
 
 | 在一个会话里，你想做什么？ | 打开哪里 |
@@ -258,7 +287,7 @@ scripts/install.sh                # 机器人后台服务（日志：data/monito
 
 ## 模型推荐
 
-在 **系统设定 › 模型与密钥** 选择模型并用内置样例测试。大多数文本和看图任务默认跟随主力对话。想给某个群单独换回复模型，在这个群的 **配置 › 回复模型** 里改即可。日常群聊与语音转写的 API 花销通常在每月 **¥5–15** 左右。
+在 **系统设定 › 模型与密钥** 选择模型并用内置样例测试。本 fork 可直接点「添加供应商」接入自定义 OpenAI 兼容服务，填写名称、接口协议、根地址和 API Key，无需手动编辑配置文件。模型设置旁的「选择模型」可从供应商获取列表并搜索选择，不支持列表的服务仍可手动填写 ID。大多数文本和看图任务默认跟随主力对话。想给某个群单独换回复模型，在这个群的 **配置 › 回复模型** 里改即可。日常群聊与语音转写的 API 花销通常在每月 **¥5–15** 左右。
 
 <details>
 <summary><b>对话、转写、发言判断与视频理解的模型对比和费用估算</b></summary>
@@ -557,7 +586,7 @@ macOS 官方微信不提供机器人 API，`local` 通道从桌面客户端两�
 
 ## 版本与发布
 
-[GitHub Releases](https://github.com/HansSJTU/wechat-reply/releases) 提供各版本的中文更新说明和源码下载。运行 `uvx wechat-reply --version` 可查看本地 wechat-reply 的版本。上面安装的 `@agent-wechat/cli` 有独立的版本号。
+[GitHub Releases](https://github.com/EmoXW/wechat-reply/releases) 提供各版本的中文更新说明和源码下载。运行 `uvx wechat-reply --version` 可查看本地 wechat-reply 的版本。上面安装的 `@agent-wechat/cli` 有独立的版本号。
 
 维护者发布新版时，把 [`wxbot/__init__.py`](wxbot/__init__.py) 的 `__version__` 和 `pyproject.toml` 的 `version` 改成新版本号，运行 `uv lock` 让 `uv.lock` 跟上，在 `docs/releases/v主版本.次版本.修订号.md` 写好更新说明，再一起提交。推送对应的 Git 标签（如 `v0.1.0`）后，GitHub Actions 会核对这三处版本号，用该说明创建 Release，再发布 PyPI 安装包和 Docker 镜像。PyPI 用可信发布（trusted publishing），不存密钥；同一个版本号只能发布一次。
 
