@@ -44,7 +44,7 @@ https://github.com/user-attachments/assets/00425c0c-0069-4ba0-b0e5-473a80d71c48
 
 本仓库基于 [HansSJTU/wechat-reply](https://github.com/HansSJTU/wechat-reply) 扩展，保留原项目功能与 GPL-3.0-or-later 许可证，新增 macOS 原生桌面管理器、私聊双向中转、自定义模型供应商与模型列表选择。
 
-**[下载 AIChat 1.0.7（Apple Silicon DMG）](https://github.com/EmoXW/wechat-reply/releases/download/desktop-v1.0.7/AIChat-1.0.7-arm64.dmg)** · [所有桌面版本](https://github.com/EmoXW/wechat-reply/releases) · [桌面版使用与构建](desktop/README.md)
+**[下载 AIChat 1.0.8（Apple Silicon DMG）](https://github.com/EmoXW/wechat-reply/releases/download/desktop-v1.0.8/AIChat-1.0.8-arm64.dmg)** · [所有桌面版本](https://github.com/EmoXW/wechat-reply/releases) · [桌面版使用与构建](desktop/README.md)
 
 适用于 **Apple Silicon Mac，macOS 14+**。内置 Python、锁定的依赖与微信接入组件，基础启动无需 Docker、Homebrew 或系统 Python。
 

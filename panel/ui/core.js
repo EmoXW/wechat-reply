@@ -619,7 +619,7 @@ function systemNavHtml(badges) {
 
 function renderSystemTab() {
   if (state.workspace === "relay") {
-    bodyEl("sysmode").innerHTML = `<div class="ios-wrap">${relaySettingsHtml(state.config)}</div>`;
+    bodyEl("sysmode").innerHTML = `<div class="sys-shell"><div class="sys-scroll relay-settings-scroll"><div class="ios-wrap">${relaySettingsHtml(state.config)}</div></div></div>`;
     loadRelayContacts();
     return;
   }
