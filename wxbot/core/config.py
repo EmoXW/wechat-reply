@@ -85,7 +85,8 @@ def resolve_chat_profiles(cfg, contacts=None, key_map: dict[str, list[str]] | No
         if key_map is not None:
             key_map[key] = list(hits)
         return hits
-    return merge_profiles(cfg.get("chat_profiles"), targets)
+    return {c: p for c, p in merge_profiles(cfg.get("chat_profiles"), targets).items()
+            if not chat_removed(cfg, c)}
 
 
 def is_group_chat(chat: str) -> bool:
@@ -106,12 +107,18 @@ def is_relay_private_chat(chat: str) -> bool:
                 and chat not in RELAY_SYSTEM_CHATS)
 
 
+def chat_removed(cfg: dict, chat: str) -> bool:
+    return chat in (cfg.get("removed_chats") or [])
+
+
 def relay_handles_chat(cfg: dict, chat: str) -> bool:
     return bool((cfg.get("relay") or {}).get("enabled") and is_relay_private_chat(chat))
 
 
 def chat_profile(cfg, chat: str, resolved: dict[str, dict] | None = None) -> dict:
     """Return a chat's merged profile from [chat_profiles], or {} if not in the allowlist."""
+    if chat_removed(cfg, chat):
+        return {}
     table = resolved if resolved is not None else (cfg.get("chat_profiles") or {})
     prof = table.get(chat)
     return prof if isinstance(prof, dict) else {}
@@ -125,12 +132,12 @@ def chat_timezone(cfg, chat: str, resolved=None) -> ZoneInfo:
 
 def chat_memory_enabled(cfg, chat: str, resolved=None) -> bool:
     """Allowlist check: memory is active only for chats listed in [chat_profiles] with memory = true."""
-    return bool(chat_profile(cfg, chat, resolved=resolved).get("memory", False))
+    return not relay_handles_chat(cfg, chat) and bool(chat_profile(cfg, chat, resolved=resolved).get("memory", False))
 
 
 def chat_proactive_enabled(cfg, chat: str, resolved=None) -> bool:
     """Allowlist check: proactive reminders/watchers are active only with proactive = true."""
-    return bool(chat_profile(cfg, chat, resolved=resolved).get("proactive", False))
+    return not relay_handles_chat(cfg, chat) and bool(chat_profile(cfg, chat, resolved=resolved).get("proactive", False))
 
 
 def chat_quiet_hours(cfg, chat: str, resolved=None) -> tuple[str, str]:
@@ -368,7 +375,7 @@ def validate_config(cfg: dict) -> None:
     schema.require_loaded()
     _check_moved(cfg, "")
     ai_registry.check(cfg)
-    for key in ("chats", "mention", "listen"):
+    for key in ("chats", "mention", "listen", "removed_chats"):
         if key in cfg:
             schema.check_str_list(cfg[key], key)
     profs = cfg.get("chat_profiles")

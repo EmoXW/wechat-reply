@@ -38,9 +38,13 @@ https://github.com/user-attachments/assets/00425c0c-0069-4ba0-b0e5-473a80d71c48
 
 ## AIChat 桌面版
 
+当前桌面版包含独立的「AI回复」和「私聊中转」工作台，共用聊天记录。全局中转仅暂停私聊 AI，群聊照常运行，切换会等待当前私聊轮次完成。默认 agent-wechat 通道支持图片、表情包、视频、文件的原消息双向转发，链接优先发送网址。管理员引用来源提示回复。多媒体中转已通过模拟测试，尚未完成真实微信账号验收。
+
+语音转文字可接自建 HTTP 服务，目前用于 AI 流程。中转语音转写和文字转语音（TTS）尚未实现，见 [项目待办](TODO.md)。
+
 本仓库基于 [HansSJTU/wechat-reply](https://github.com/HansSJTU/wechat-reply) 扩展，保留原项目功能与 GPL-3.0-or-later 许可证，新增 macOS 原生桌面管理器、私聊双向中转、自定义模型供应商与模型列表选择。
 
-**[下载 AIChat 1.0.4（Apple Silicon DMG）](https://github.com/EmoXW/wechat-reply/releases/download/desktop-v1.0.4/AIChat-1.0.4-arm64.dmg)** · [所有桌面版本](https://github.com/EmoXW/wechat-reply/releases) · [桌面版使用与构建](desktop/README.md)
+**[下载 AIChat 1.0.7（Apple Silicon DMG）](https://github.com/EmoXW/wechat-reply/releases/download/desktop-v1.0.7/AIChat-1.0.7-arm64.dmg)** · [所有桌面版本](https://github.com/EmoXW/wechat-reply/releases) · [桌面版使用与构建](desktop/README.md)
 
 适用于 **Apple Silicon Mac，macOS 14+**。内置 Python、锁定的依赖与微信接入组件，基础启动无需 Docker、Homebrew 或系统 Python。
 
@@ -164,6 +168,8 @@ uvx wechat-reply uninstall   # 移除后台服务和程序，配置、聊天记�
 
 原生 SwiftUI 管理器，支持一键启停、菜单栏控制、内嵌管理面板和私聊中转设置、运行日志。使用项目原图标，提供 DMG 拖拽安装包，内置 Python 环境及微信接入组件。适用于 Apple Silicon Mac，macOS 14+。[使用与构建说明](desktop/README.md)。
 
+「AI回复」只展示已添加的会话。移除仅暂停该会话的 AI 功能，重新添加会恢复配置。「私聊中转」自动收录私聊，支持逐个暂停，双方共用聊天记录。全局切换等待当前私聊回复完成，群聊不受影响。
+
 ### Linux 服务器部署
 
 > [!NOTE]
@@ -266,7 +272,7 @@ scripts/install.sh                # 机器人后台服务（日志：data/monito
 
 ## 核心功能
 
-**私聊双向中转（本 fork）**：在「系统设定 → 私聊中转」选择管理员 B 并全局开启，所有好友的私聊 A → 助手 C → B；B 引用回复后由 C 发回 A。群聊不参与，当前支持文字，开启期间全部私聊由人工接管。[配置与使用说明](docs/private-relay.md)。
+**私聊双向中转（本 fork）**：在「私聊中转 → 中转设置」选择管理员 B 并全局开启，所有好友的私聊 A → 助手 C → B；B 引用回复后由 C 发回 A。群聊不参与，支持文字、图片、表情包、视频、文件和链接，开启期间全部私聊由人工接管。[配置与使用说明](docs/private-relay.md)。
 
 聊天记录、记忆和密钥均保存在本机。**只有开启机器人的会话才会调用云端模型或抓取链接**，将完成任务所需的聊天内容、媒体或记忆发给相应的服务商。
 

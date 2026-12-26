@@ -336,13 +336,13 @@ loadChats = () => {{}};
 {main_js}
 
 (async () => {{
-  must(intervals.map(t => t.ms).join(",") === "10000,60000,1000,1000",
+  must(intervals.map(t => t.ms).join(",") === "10000,60000,1000,1000,2500",
     "expected 10s, 60s, 1s, 1s timers, got: " + intervals.map(t => t.ms).join(","));
   const [t10, t60, tStamp, tPtick] = intervals;
 
   // 1) 10s timer refreshes sidebar, login, and overview summary without calling pollChatLog()
   const calls = [];
-  loadRecent = async () => {{ calls.push("loadRecent"); }};
+  loadChats = async () => {{ calls.push("loadRecent"); }};
   refreshWxLogin = () => {{ calls.push("refreshWxLogin"); }};
   renderSidebar = () => {{ calls.push("renderSidebar"); }};
   mergedChats = () => [];
@@ -2082,6 +2082,7 @@ class ChatListTest(unittest.TestCase):
                           "g5@chatroom": "", "wxid_amy": ""})
         run_ui_js(self, """
 state.recent = __ROWS__;
+state.chats = state.recent.map(c => ({chat:c.chat,name:c.name}));
 state.recent.find(r => r.chat === "g1@chatroom").last_sender = "<b>大舅</b>";
 const list = { children: [], innerHTML: "" }, bar = { children: [], innerHTML: "" };
 document.querySelector = sel => sel === "#chatList" ? list : sel === "#sysBar" ? bar : null;

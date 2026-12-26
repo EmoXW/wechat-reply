@@ -742,6 +742,33 @@ class AgentWeChat(Watch):
                 time.sleep(0.15)
         return False
 
+    def forward_message(self, source, target, message_id, key):
+        """Forward the daemon's stored original, never a path or URL supplied by a sender."""
+        if self._identity_mismatch:
+            raise NotReady("agent-wechat account identity mismatch")
+        base = "/accounts/" + quote(self.account, safe="")
+        payload = {"sourceThreadId": source, "destination": target,
+                   "messageIds": [message_id], "mode": "separate"}
+        op = None
+        try:
+            op = unwrap(self.client.post(base + "/forwards", payload, key=key), "operation")
+            deadline = time.monotonic() + 60
+            while True:
+                state = op.get("state")
+                if state in ("completed", "succeeded"):
+                    return "sent"
+                if state in ("failed", "cancelled", "canceled", "rejected"):
+                    return "failed"
+                if not op.get("id") or time.monotonic() >= deadline:
+                    return "uncertain"
+                time.sleep(0.5)
+                op = unwrap(self.client.get(base + "/operations/" + quote(str(op["id"]), safe=""),
+                                            timeout=5), "operation")
+        except ApiError as e:
+            return "failed" if 400 <= e.status < 500 and op is None else "uncertain"
+        except (httpx.HTTPError, ValueError):
+            return "uncertain"
+
     def send_emoji(self, chat, st) -> dict:
         if self._identity_mismatch:
             raise NotReady("agent-wechat account identity mismatch")

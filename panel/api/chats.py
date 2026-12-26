@@ -7,8 +7,8 @@ from panel.api import models as models_api
 from panel.api import plugins as plugins_api
 from panel.api import shared
 from wxbot import features, transport
-from wxbot.core.config import (chat_group_cfg, chat_llm_cfg, chat_memory_enabled, chat_proactive_enabled, chat_profile,
-                               chat_quiet_hours, chat_timezone, is_group_chat, is_relay_private_chat, load_config)
+from wxbot.core.config import (chat_removed, chat_group_cfg, chat_llm_cfg, chat_memory_enabled, chat_proactive_enabled, chat_profile,
+                               chat_quiet_hours, chat_timezone, is_group_chat, is_relay_private_chat, load_config, relay_handles_chat)
 from wxbot.core.log import log
 from wxbot.core.store import PROFILE_IDS_KEY, Store
 from wxbot.features import chat_attached_plugins, chat_plugin_cfg, red_packet, weather
@@ -27,14 +27,12 @@ def list_chats(cfg: dict | None = None, db_path: str | None = None) -> list[dict
             s = str(item or "").strip()
             if s:
                 extra_ids.add(s if s in known or s in bot_names else by_name.get(s, s))
-    with st.lock:
-        for tbl in ("memory_facts", "memory_episodes", "reminders", "watch_items", "proactive_log"):
-            for (c,) in st.db.execute(f"select distinct chat from {tbl}").fetchall():
-                extra_ids.add(c)
 
     out = []
     tkind = (cfg.get("wechat") or {}).get("transport") or transport.DEFAULT_KIND
     for cid in sorted(extra_ids):
+        if chat_removed(cfg, cid):
+            continue
         info = known.get(cid) or {}
         name = info.get("name") or bot_names.get(cid) or cid
         is_group = bool(info["is_group"]) if "is_group" in info else is_group_chat(cid)
@@ -81,7 +79,7 @@ def chat_directory(cfg: dict | None = None, fetch=None) -> dict:
     except Exception as e:
         return {"chats": [], "error": f"读取微信通讯录失败：{e}"}
     wanted = {str(w).strip() for k in ("chats", "mention", "listen") for w in (cfg.get(k) or [])}
-    return {"chats": [{**r, "watched": r["chat"] in wanted or r["name"] in wanted,
+    return {"chats": [{**r, "watched": not chat_removed(cfg, r["chat"]) and (r["chat"] in wanted or r["name"] in wanted),
                        "relay_eligible": not r.get("is_group") and is_relay_private_chat(r["chat"])} for r in rows], "error": None}
 
 
@@ -137,6 +135,17 @@ def _prompt_preview(cfg: dict, st: Store, profiles: dict, chat: str, is_group: b
     return {"guide": turn.guide, "context": turn.context, "tools": [{"plugin": name, "specs": specs} for name, specs in tools.items()]}
 
 
+def chat_watch_status(cfg: dict, chat: str, name: str) -> dict:
+    """Report explicit subscription separately from global relay reception and the AI switch."""
+    watch_list = next((key for key in ("chats", "mention", "listen")
+                       if chat in (cfg.get(key) or []) or name in (cfg.get(key) or [])), "")
+    if chat_removed(cfg, chat):
+        watch_list = ""
+    relay_watching = relay_handles_chat(cfg, chat)
+    return {"watch_list": watch_list, "watching": bool(watch_list),
+            "relay_watching": relay_watching}
+
+
 def get_chat_detail(chat: str, cfg: dict | None = None, db_path: str | None = None) -> dict:
     cfg, st, profiles, known, bot_names = shared.request_context(cfg, db_path)
     info = known.get(chat) or {}
@@ -166,6 +175,7 @@ def get_chat_detail(chat: str, cfg: dict | None = None, db_path: str | None = No
         "chat": chat,
         "name": name,
         "is_group": is_group,
+        **chat_watch_status(cfg, chat, name),
         "members": _group_members(chat) if is_group else [],
         "on": on,
         "timezone": tz.key,

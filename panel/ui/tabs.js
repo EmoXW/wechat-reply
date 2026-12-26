@@ -1,5 +1,6 @@
 // A chat's header and its 核心记忆 / 情景日志 / 提醒与纪念日 / 插件 / 推送日志 tabs.
 async function selectChat(chat, layer = "menu") {
+  if (state.workspace === "relay" && !["chat", "config"].includes(state.tab)) state.tab = "chat";
   const switched = state.view !== "chat" || state.shown !== chat;
   if (switched && !(await confirmLeaveDirty())) return;
   if (switched || $(".app")?.dataset?.layer === "inbox") showPhoneLayer(layer);
@@ -46,6 +47,7 @@ function leavePage() {
 }
 
 async function setTab(t) {
+  if (state.workspace === "relay" && !["chat", "config"].includes(t)) return;
   if (state.tab !== t && !(await confirmLeaveDirty())) return;
   if (state.tab !== t) leavePage();
   showPhoneLayer(t === "plugins" ? "plugins" : "page");
@@ -74,8 +76,8 @@ function renderHeader() {
   const e = entry(state.sel) || {};
   const n = f => d ? `<span class="tab-count">${f(d)}</span>` : "";
   const loc = d?.weather_place?.name ? ` · ${esc(d.weather_place.name)}` : "";
-  const meta = `${esc(state.sel)}${d ? ` · ${esc(d.timezone)}${loc} · 免打扰 ${esc(d.quiet_hours.join("–"))}` : ""}`;
-  const tabs = [
+  const meta = state.workspace === "relay" ? esc(state.sel) : `${esc(state.sel)}${d ? ` · ${esc(d.timezone)}${loc} · 免打扰 ${esc(d.quiet_hours.join("–"))}` : ""}`;
+  const tabs = state.workspace === "relay" ? [["chat", "聊天"], ["config", "配置"]] : [
     ["chat", "聊天"],
     ["facts", `核心记忆${n(d => d.facts.filter(f => f.status === 'active').length)}`],
     ["episodes", `情景日志${n(d => d.episodes.length)}`],
@@ -95,7 +97,7 @@ function renderHeader() {
       <span class="phone-tab truncate">${state.tab === "chat" ? name : tabs.find(([id]) => id === state.tab)[1]}</span>
       ${tagHtml(isGroup ? "群聊" : "单聊")}
       <span class="sub" title="${meta}">${meta}</span>
-      ${state.tab === "chat" ? `<button type="button" id="cvStatus" class="cv-status" popovertarget="cvHead"
+      ${state.tab === "chat" && state.workspace !== "relay" ? `<button type="button" id="cvStatus" class="cv-status" popovertarget="cvHead"
         title="开关机器人 · 查看回复规则与运行记录" hidden>${dotHtml("gray")}<span class="cv-label"></span>${CHEV_SVG}</button>` : ""}
       ${["config", "plugins"].includes(state.tab) ? `<span class="hdr-tools">${headerStatusHtml(state.config)}</span>` : ""}
     </div>
@@ -133,6 +135,7 @@ function renderTab() {
   const list = { facts: viewFacts, episodes: viewEpisodes, reminders: viewReminders, logs: viewLogs }[state.tab];
   if (list) b.innerHTML = `<div class="ios-wrap wide">${list(d)}</div>`;
   else if (state.tab === "plugins") return renderPluginsTab(d);
+  else if (isCfg && state.workspace === "relay") b.innerHTML = `<div class="ios-wrap">${relayChatConfigHtml(d)}</div>`;
   else if (isCfg) b.innerHTML = `<div class="ios-wrap">${withFolds(() => viewChatConfig(d, state.config), `${d.name || d.chat} · 配置`)}</div>`;
 }
 

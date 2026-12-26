@@ -31,7 +31,7 @@ import ai
 from ai import usage
 
 from .. import features
-from ..core.config import (chat_emoji_cfg, chat_group_cfg, chat_llm_cfg, chat_members, chat_models_cfg, chat_stt_terms,
+from ..core.config import (is_group_chat, chat_removed, chat_emoji_cfg, chat_group_cfg, chat_llm_cfg, chat_members, chat_models_cfg, chat_stt_terms,
                            chat_summary_cfg, chat_timezone, resolve_chat_profiles, switch_words)
 from ..core.log import log
 from ..core.paths import HOME
@@ -42,6 +42,7 @@ from ..media import emoticons, stt, videos
 from ..readers import channels
 from . import prompts
 from .relay import PrivateRelay
+from ..core.private_mode import PrivateMode, private_ai_task
 from .delivery import Delivery, server_id
 from .understand import command, format_file, media_quote_note, spot_offline, understand, voice_waiting
 
@@ -57,7 +58,7 @@ AUTO_HINT = {"bot": "有人没 @ 你但在跟你说话，回应他。",
 TYPING_REFRESH_SECONDS = 5.0  # WeChat drops 正在输入… on its own after a while
 MAX_RESUMES = 3  # a message still unfinished after this many restarts may be what stops the bot: let it go
 # what the pipeline found out about an event that a restart needs again, besides the transport's own fields
-INBOX_KEPT = ("_event", "_row_id", "_text", "_heard", "_rp_handled")
+INBOX_KEPT = ("_event", "_row_id", "_text", "_heard", "_rp_handled", "_relay_paused")
 FOLLOW_UP_SECONDS = 120  # a group message this soon after the bot's reply to its sender is a follow-up: no wait
 
 
@@ -132,6 +133,7 @@ class Pipeline:
         self.memory = memory  # MemoryManager; main.py sets it and `profiles` once the contacts are read
         self.profiles = profiles if profiles is not None else resolve_chat_profiles(cfg)
         self.summarized = {}  # chat -> time of the last summary made (also covers dry runs and held sends)
+        self.private_mode = PrivateMode(bool((cfg.get("relay") or {}).get("enabled")))
         self.workers = {}
         self.lock = threading.Lock()
         self.activation_seed_at = 0.0  # when the first manual send after an attach (the seed) was captured
@@ -158,8 +160,12 @@ class Pipeline:
     # ---- inputs ------------------------------------------------------------
     def on_message(self, ev):
         """From the source worker thread, for every message in a watched chat."""
+        if chat_removed(self.cfg, ev["chat"]) and not self.relay.handles(ev) and not self.private_mode.switching:
+            return
+        if self.relay.handles(ev) and not self.private_mode.switching and ev["chat"] in ((self.cfg.get("relay") or {}).get("paused_chats") or []):
+            ev["_relay_paused"] = True
         self._queue(ev["chat"])  # before a red packet is grabbed: the thank-you goes through it
-        if not self.relay.handles(ev) and not ev.get("is_self") and (ev.get("red_packet") or ev.get("app_type") == 2001):
+        if not self.private_mode.blocks_ai(ev["chat"]) and not self.relay.handles(ev) and not ev.get("is_self") and (ev.get("red_packet") or ev.get("app_type") == 2001):
             ev.setdefault("red_packet", {"message_id": ev.get("message_id") or ev.get("local_id"),
                                          "wishing": ev.get("title") or ""})
             self.red_packets.consider(
@@ -214,7 +220,7 @@ class Pipeline:
         back = 0
         for row in self.store.inbox_take():
             ev, chat = row["event"], row["chat"]
-            why = ("unreadable" if ev is None else "chat no longer watched" if chat not in self.transport.mode and not self.relay.handles({"chat": chat})
+            why = ("unreadable" if ev is None else "chat removed" if chat_removed(self.cfg, chat) else "chat no longer watched" if chat not in self.transport.mode and not self.relay.handles({"chat": chat})
                    else "its reply was already going out" if row["state"] == "sending"
                    else f"unfinished after {row['resumed']} restarts" if row["resumed"] >= MAX_RESUMES else "")
             if why:
@@ -239,7 +245,7 @@ class Pipeline:
         threading.Thread(target=self.delivery.flush_pending, name="flush", daemon=True).start()
 
     def _on(self, chat, ev):
-        return not self.relay.handles({"chat": chat}) and self.store.is_on(chat, ev.get("reply"))
+        return not chat_removed(self.cfg, chat) and not self.relay.handles({"chat": chat}) and self.store.is_on(chat, ev.get("reply"))
 
     def _stopped(self):
         """`touch data/STOP` pauses every reply."""
@@ -416,63 +422,98 @@ class Pipeline:
                 first = q.get(timeout=None if due is None else max(0.0, due - time.time()))
             except queue.Empty:
                 try:
-                    self._auto_summary(chat, last)
+                    with self.private_mode.task(chat, ai=True) as admitted:
+                        if admitted:
+                            self._auto_summary(chat, last)
                 except Exception as e:
                     log(f"[{chat}] summary failed: {type(e).__name__}: {e}")
                     self.summarized[chat] = time.time()
                 continue
-            if first.get("_kind") == "red_packet_thank":
-                try:
-                    self._thank_red_packet(chat, first)
-                except Exception as e:
-                    log(f"[{chat}] red packet thank failed: {type(e).__name__}: {e}")
-                continue
-            if self._relay_event(first):
-                continue
-            if first.get("is_self") or first.get("_rp_handled"):
-                self._record_only(chat, first)
-                last = last if first.get("is_self") else first
-                continue
-            batch = [first]
-            thanks = []
-            self._take(chat, batch[0], self._ingest)
-            while not self._parse_command(batch[-1]):  # a burst gets one reply; commands take effect right away
-                try:
-                    debounce = float(self.r.get("debounce_seconds", 2))
-                    ev = q.get(timeout=self._group_wait(chat, batch) or debounce)
-                except queue.Empty:
-                    break
-                if ev.get("_kind") == "red_packet_thank":
-                    thanks.append(ev)
-                    continue
-                if self._relay_event(ev):
-                    continue
-                if ev.get("is_self") or ev.get("_rp_handled"):
-                    self._record_only(chat, ev)
-                    continue
-                batch.append(ev)
-                self._take(chat, ev, self._ingest)
-            last = batch[-1]
+            with self.private_mode.task(chat, wait=True) as admitted:
+                if admitted:
+                    last = self._process_round(chat, q, first, last)
+
+    def _process_round(self, chat, q, first, last=None):
+        first["reply"] = self.transport.mode.get(chat, first.get("reply", "never"))
+        if first.get("_kind") == "red_packet_thank":
             try:
-                self._respond(chat, batch)
+                self._thank_red_packet(chat, first)
             except Exception as e:
-                log(f"[{chat}] reply failed: {type(e).__name__}: {e}")
-            self.delivery.settle(self._turn(batch))
-            for tk in thanks:
-                try:
-                    self._thank_red_packet(chat, tk)
-                except Exception as e:
-                    log(f"[{chat}] red packet thank failed: {type(e).__name__}: {e}")
+                log(f"[{chat}] red packet thank failed: {type(e).__name__}: {e}")
+            return last
+        if self._relay_event(first):
+            return last
+        if first.get("is_self") or first.get("_rp_handled"):
+            self._record_only(chat, first)
+            last = last if first.get("is_self") else first
+            return last
+        batch = [first]
+        thanks = []
+        self._take(chat, batch[0], self._ingest)
+        while not self._parse_command(batch[-1]):  # a burst gets one reply; commands take effect right away
+            if not is_group_chat(chat) and self.private_mode.switching:
+                break
+            try:
+                debounce = float(self.r.get("debounce_seconds", 2))
+                ev = q.get(timeout=self._group_wait(chat, batch) or debounce)
+            except queue.Empty:
+                break
+            if not is_group_chat(chat) and self.private_mode.switching:
+                with q.mutex:
+                    q.queue.appendleft(ev)
+                    q.not_empty.notify()
+                break
+            if ev.get("_kind") == "red_packet_thank":
+                thanks.append(ev)
+                continue
+            ev["reply"] = self.transport.mode.get(chat, ev.get("reply", "never"))
+            if self._relay_event(ev):
+                continue
+            if ev.get("is_self") or ev.get("_rp_handled"):
+                self._record_only(chat, ev)
+                continue
+            batch.append(ev)
+            self._take(chat, ev, self._ingest)
+        last = batch[-1]
+        try:
+            self._respond(chat, batch)
+        except Exception as e:
+            log(f"[{chat}] reply failed: {type(e).__name__}: {e}")
+        self.delivery.settle(self._turn(batch))
+        for tk in thanks:
+            try:
+                self._thank_red_packet(chat, tk)
+            except Exception as e:
+                log(f"[{chat}] red packet thank failed: {type(e).__name__}: {e}")
+        return last
 
     def _relay_event(self, ev):
+        if chat_removed(self.cfg, ev["chat"]) and not self.relay.handles(ev) and not self.private_mode.switching:
+            self.delivery.settle(self._turn([ev]), dropped=True)
+            return True
         if not self.relay.handles(ev):
+            if not is_group_chat(ev["chat"]) and ev["chat"] not in self.transport.mode:
+                if not ev.get("_resumed"):
+                    self._add(ev["chat"], ev, "assistant" if ev.get("is_self") else "user",
+                              ev.get("text") or "[消息]", None, ev["time"], False,
+                              type=ev.get("type"), **server_id(ev))
+                self.delivery.settle(self._turn([ev]))
+                return True
             return False
         try:
+            owner = (self.cfg.get("relay") or {}).get("owner")
+            if ev["chat"] not in (owner, getattr(self.transport, "me", None)):
+                with self.store.transaction():
+                    threads = self.store.get_state("relay_threads", {}) or {}
+                    threads[ev["chat"]] = {"name": ev.get("chat_name") or ev["chat"], "at": ev["time"]}
+                    self.store.set_state("relay_threads", threads)
             if not ev.get("_resumed"):
-                self._add(ev["chat"], ev, "assistant" if ev.get("is_self") else "user",
+                ev["_row_id"] = self._add(ev["chat"], ev, "assistant" if ev.get("is_self") else "user",
                           ev.get("text") or f"[{ev.get('type', '消息')}]", None, ev["time"], False,
                           type=ev.get("type"), relay=True, **server_id(ev))
-            self.relay.process(ev)
+            outcome = self.relay.process(ev)
+            if outcome and ev.get("_row_id"):
+                self.store.append_text(ev["_row_id"], "", relay_status=outcome)
         except Exception as e:
             log(f"private relay: processing failed ({type(e).__name__})")
         self.delivery.settle(self._turn([ev]))
@@ -675,6 +716,8 @@ class Pipeline:
             ev["_media_done"] = done  # wait for in-flight video / sticker / link / file summary before replying
 
     def _respond(self, chat, batch):
+        if chat_removed(self.cfg, chat):
+            return
         live = [ev for ev in batch if not ev.get("_skip")]
         if not live:
             return
@@ -1148,6 +1191,7 @@ class Pipeline:
             return "@我 说「开启」" + (f"，或者发语音说「{names[0] if names else '我的名字'} 开启」" if spoken else "") + "。"
         return "发「开启」（文字或语音）再打开。" if spoken else "发「开启」再打开。"
 
+    @private_ai_task
     def deliver_proactive(self, chat, text, source="proactive", **meta) -> str:
         if self.relay.handles({"chat": chat}):
             return "skipped_relay"

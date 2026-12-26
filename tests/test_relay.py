@@ -34,6 +34,24 @@ class RelayTests(unittest.TestCase):
         return {'chat': chat, 'chat_name': chat, 'time': time.time(), 'type': 'text',
                 'local_id': text or 'media-1', 'text': text, **extra}
 
+    def test_paused_peer_cannot_be_reached_through_old_relay_quote(self):
+        self.relay.process(self.event())
+        self.cfg['relay']['paused_chats'] = ['wxid_a']
+        self.sent.clear()
+        self.relay.process(self.event('wxid_b', 'reply', type='app', app_type=57, quote={'ref': '1'}))
+        self.assertTrue(self.sent)
+        self.assertTrue(all(target != 'wxid_a' for target, _ in self.sent))
+        self.sent.clear()
+        self.relay.process(self.event('wxid_a', 'new message'))
+        self.assertEqual(self.sent, [])
+
+    def test_ai_removal_does_not_stop_independent_relay(self):
+        self.cfg['removed_chats'] = ['wxid_a', 'wxid_b']
+        self.relay.process(self.event())
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(self.sent[0][0], 'wxid_b')
+
+
     def test_two_peers_and_restart(self):
         self.relay.process(self.event())
         self.relay.process(self.event('wxid_d', '第二个好友'))
@@ -72,6 +90,42 @@ class RelayTests(unittest.TestCase):
         self.relay.process(self.event())
         self.assertEqual(self.sent, [])
         self.assertEqual(self.store.db.execute('select count(*) from watcher_state').fetchone()[0], 0)
+
+    def test_native_media_both_directions_and_dedup(self):
+        forward = self.transport.forward_message
+        forward.return_value = "sent"
+        for n, (kind, sub) in enumerate([("image", 0), ("emoji", 0), ("video", 0), ("app", 6), ("app", 5)]):
+            ev = self.event(type=kind, app_type=sub, message_id=f"m{n}", local_id=f"m{n}", text="")
+            self.assertEqual(self.relay.process(ev), "sent")
+            self.assertEqual(forward.call_args.args[:3], ("wxid_a", "wxid_b", f"m{n}"))
+            self.relay.process(ev)
+            reply = self.event("wxid_b", "", type=kind, app_type=sub, message_id=f"r{n}",
+                               local_id=f"r{n}", quote={"ref": str(self.counter)})
+            self.assertEqual(self.relay.process(reply), "replied")
+            self.assertEqual(forward.call_args.args[:3], ("wxid_b", "wxid_a", f"r{n}"))
+        self.assertEqual(forward.call_count, 10)
+
+    def test_url_voice_and_uncertain_media(self):
+        self.relay.process(self.event(type="app", app_type=5, url="https://example.org/demo"))
+        self.assertIn("https://example.org/demo", self.sent[-1][1])
+        self.relay.process(self.event(type="voice", message_id="v", local_id="v"))
+        self.transport.forward_message.assert_not_called()
+        self.transport.forward_message.return_value = "uncertain"
+        ev = self.event(type="video", message_id="movie", local_id="movie")
+        self.assertEqual(self.relay.process(ev), "uncertain")
+        self.assertIn("待确认", self.sent[-1][1])
+        self.relay.process(ev)
+        self.transport.forward_message.assert_called_once()
+
+    def test_forward_operation_poll(self):
+        from wxbot.transport.agent_wechat.transport import AgentWeChat
+        t = Mock(account="acc", _identity_mismatch=False)
+        t.client.post.return_value = {"operation": {"id": "op", "state": "queued"}}
+        t.client.get.return_value = {"operation": {"state": "succeeded"}}
+        self.assertEqual(AgentWeChat.forward_message(t, "alice", "peer", "mid", "unique"), "sent")
+        t.client.post.assert_called_once_with("/accounts/acc/forwards", {
+            "sourceThreadId": "alice", "destination": "peer", "messageIds": ["mid"], "mode": "separate"
+        }, key="unique")
 
     def test_attachment_is_explicitly_reported(self):
         self.relay.process(self.event(type='image', text=''))
@@ -123,7 +177,7 @@ class RelayTests(unittest.TestCase):
             self.assertTrue(pipeline._relay_event(self.event()))
             self.assertFalse(pipeline._relay_event(self.event('room@chatroom')))
             self.assertFalse(pipeline._on('wxid_a', {'reply': 'always'}))
-            self.assertEqual(pipeline.deliver_proactive('wxid_a', 'news'), 'skipped_relay')
+            self.assertEqual(pipeline.deliver_proactive('wxid_a', 'news'), {'skipped': 'private_mode'})
             self.assertFalse(memory.call_args.kwargs['is_on'])
         self.assertEqual(self.sent[0][0], 'wxid_b')
 

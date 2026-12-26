@@ -73,6 +73,7 @@ def config_view(root: str = ROOT, db_path: str | None = None) -> dict:
                                 in_use=models_api.roles_in_use(whole), plugins=models_api.plugin_models(whole),
                                 tests=st.get_state(models_api.MODEL_TESTS_KEY, {}))
     out["plugin_secrets"] = {pl.id: [sources.secret_status(c) for c in pl.secrets] for pl in features.attachables().values() if pl.secrets}
+    out["private_mode"] = shared.private_mode_status(whole, st)
     out["sender"] = st.get_state(SENDER_STATUS_KEY)
     out["bound_account"] = str(st.get_state("bot_account") or "").strip()
     out["transport"] = (out["shared"].get("wechat") or {}).get("transport") or transport_base.DEFAULT_KIND
@@ -181,6 +182,8 @@ def save_chat_config(body: dict, root: str = ROOT, db_path: str | None = None) -
         raise ValueError("updates 必须是对象，resets 必须是数组")
     if not updates and not resets and not has_watch:
         raise ValueError("没有需要保存的更改")
+    if has_watch and str(body["watch_list"]).strip() not in ("", "chats", "mention", "listen"):
+        raise ValueError("无效的监听列表")
 
     st = shared.get_store(db_path)
     known = shared.chat_name_map()
@@ -201,6 +204,14 @@ def save_chat_config(body: dict, root: str = ROOT, db_path: str | None = None) -
             prof_table = {}
         prof_key, _ = chats_api.profile_key_for(chat, prof_table, st, known, bot_names)
         prof = copy.deepcopy(prof_table.get(prof_key)) if isinstance(prof_table.get(prof_key), dict) else {}
+
+        # Re-adding an archived chat resumes its saved subscription and profile unchanged.
+        if has_watch and body["watch_list"] and chat in (new_local.get("removed_chats") or []):
+            new_local["removed_chats"] = [c for c in new_local["removed_chats"] if c != chat]
+            old_watch = next((k for k in ("chats", "mention", "listen")
+                              if chat in (new_local.get(k) or []) or name in (new_local.get(k) or [])), None)
+            if old_watch:
+                has_watch = False
 
         # Optional top-level watch_list update (chats / mention / listen / "")
         if has_watch:
@@ -362,6 +373,23 @@ def save_chat_config(body: dict, root: str = ROOT, db_path: str | None = None) -
     }
 
 
+def remove_chat(body: dict, root: str = ROOT, db_path: str | None = None) -> dict:
+    """Hide and pause the AI workspace only, preserving relay membership, configuration and history."""
+    chat = (body.get("chat") or "").strip()
+    if not chat:
+        raise ValueError("chat 不能为空")
+    with CONFIG_LOCK:
+        base_p, raw, local, _ = toml_edit.read_local_and_base(root)
+        removed = list(local.get("removed_chats") or [])
+        if chat not in removed:
+            removed.append(chat)
+        local["removed_chats"] = removed
+        mtime = write_local_config(toml_edit.patch_toml_text(raw, local), base_path=base_p)
+    st = shared.get_store(db_path)
+    sync = shared.wait_for_bot_sync(st, mtime)
+    return {"ok": True, "chat": chat, "config": config_view(root=root, db_path=db_path), **sync}
+
+
 def mutate_chat_plugin(body: dict, root: str = ROOT, db_path: str | None = None) -> dict:
     """Add, remove, or pause / resume (`toggle`) a plugin on one chat: shorthand for `save_chat_config`."""
     action, chat, pid = (str(body.get(k) or "").strip() for k in ("action", "chat", "plugin"))
@@ -391,5 +419,6 @@ GET = {
 POST = {
     "/api/agent/config/system": save_system_config,
     "/api/agent/config/chat": save_chat_config,
+    "/api/agent/chat/remove": remove_chat,
     "/api/agent/config/chat/plugin": mutate_chat_plugin,
 }

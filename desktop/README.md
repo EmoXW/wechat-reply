@@ -4,7 +4,7 @@ SwiftUI 原生管理器，最低 macOS 14，Apple Silicon。图标直接使用�
 
 ## 使用
 
-[下载 AIChat 1.0.4（Apple Silicon DMG）](https://github.com/EmoXW/wechat-reply/releases/download/desktop-v1.0.4/AIChat-1.0.4-arm64.dmg) · [发布记录及 SHA256 校验文件](https://github.com/EmoXW/wechat-reply/releases/tag/desktop-v1.0.4)
+[下载 AIChat 1.0.7（Apple Silicon DMG）](https://github.com/EmoXW/wechat-reply/releases/download/desktop-v1.0.7/AIChat-1.0.7-arm64.dmg) · [发布记录及 SHA256 校验文件](https://github.com/EmoXW/wechat-reply/releases/tag/desktop-v1.0.7)
 
 把 DMG 中的「AIChat」拖到「应用程序」，双击打开。在运行概览中点击「一键启动」，进入「管理面板」扫码登录助手微信，再到「私聊中转」选择一个管理员并全局开启。无需逐个选择好友。文字中转不需要配置 AI API Key。
 
@@ -44,6 +44,10 @@ python3 -m pip install ds-store mac-alias
 /path/to/standalone/python3 desktop/build.py --dmg
 ```
 
-构建结果在 `dist/AIChat.app` 和 `dist/AIChat-1.0.4-arm64.dmg`。`--skip-compile` 复用已有 Swift 二进制，`--dmg-only` 仅生成镜像。构建产物、下载缓存和运行环境均被 git 忽略。
+构建结果在 `dist/AIChat.app` 和 `dist/AIChat-1.0.7-arm64.dmg`。`--skip-compile` 复用已有 Swift 二进制，`--dmg-only` 仅生成镜像。构建产物、下载缓存和运行环境均被 git 忽略。
 
 App 资源中包含 Python 项目源文件、管理器 Swift 源码、构建脚本及许可文本。修改后请重新打包；内置 App 不会自动从上游更新，以保留本 fork 的私聊中转功能。
+
+会话配置底部可查看和切换监听状态；停止监听后仍可在原处重新开启，机器人回复开关保持原样。全局中转接收的私聊会明确注明由全局开关控制。
+
+「AI回复」只展示已添加的会话。移除仅暂停该会话的 AI 功能，重新添加会恢复配置。「私聊中转」自动收录私聊，支持逐个暂停，双方共用聊天记录。全局切换等待当前私聊回复完成，群聊不受影响。

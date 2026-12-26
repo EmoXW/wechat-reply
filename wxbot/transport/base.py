@@ -22,7 +22,7 @@ from typing import Protocol
 from urllib.parse import urlsplit
 
 from ..core import schema
-from ..core.config import is_group_chat, relay_handles_chat
+from ..core.config import chat_removed, is_group_chat, is_relay_private_chat, relay_handles_chat
 from ..core.log import log
 from ..core.paths import DATA
 from ..infra.runtime import atomic_write
@@ -194,6 +194,7 @@ def chat_modes(contacts, cfg) -> dict[str, str]:
         for uid in set(contacts.by_user) | set(mode) | {relay.get("owner", "")}:
             if relay_handles_chat(cfg, uid):
                 mode[uid] = "never"  # all private chats belong to the human relay
+    mode = {u: m for u, m in mode.items() if not chat_removed(cfg, u) or relay_handles_chat(cfg, u)}
     return mode
 
 
@@ -275,7 +276,8 @@ class Watch:
 
     def _watches_relay_or_chat(self, chat):
         # New private threads must arrive immediately, before a contact-book refresh.
-        return chat in self.targets or relay_handles_chat(self.cfg, chat)
+        return relay_handles_chat(self.cfg, chat) or (getattr(self, "private_switch", None) and self.private_switch.switching and self.private_switch.requested and is_relay_private_chat(chat)) or (
+            not chat_removed(self.cfg, chat) and chat in self.targets)
 
     def _compute_targets(self, cfg) -> tuple[dict[str, str], set[str]]:
         mode = chat_modes(self.contacts, cfg)

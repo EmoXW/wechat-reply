@@ -831,14 +831,15 @@ function viewChatConfig(d, c) {
   const resetAllCard = ovPaths.length
     ? secHtml("", `<div class="set-row center-act tint" role="button" tabindex="0" onclick="resetAllChatOverrides(this)">还原此会话的 ${ovPaths.length} 项自定义为全局默认</div>`)
     : "";
-  const stopCard = secHtml("", `<div class="set-row center-act danger" role="button" tabindex="0" onclick="stopWatching(this)">停止监听此会话</div>`,
-    "停止监听后机器人不再记录或回复此会话的消息，之后随时可以用「+」重新添加。");
+  const stopCard = chatWatchCardHtml(d);
 
   return notice()
     + pageHead("配置", "只对这个会话生效。灰字为全局默认，修改后变深色，清空或选回默认即还原")
     + sections.join("")
     + resetAllCard
-    + stopCard;
+    + stopCard
+    + secHtml("", `<div class="set-row center-act danger" role="button" tabindex="0" onclick="removeChatFromPanel(this)">移除此会话</div>`,
+      "从 AI回复移除并暂停该会话的 AI 功能；不影响私聊中转。配置和记录保留，通过「+」重新加入可恢复。");
 }
 
 async function toggleChatSwitch(input) {
@@ -865,25 +866,61 @@ async function toggleChatSwitch(input) {
   });
 }
 
-async function stopWatching(btn) {
-  if (btn.dataset.busy) return;
-  if (!(await uiConfirm({
-    title: "停止监听此会话？",
-    body: "停止后机器人不再记录或回复它的消息，之后随时可以用左上角「+」重新添加。",
-    okText: "停止监听",
-    danger: true,
-  }))) return;
-  btn.dataset.busy = "1";
-  btn.style.pointerEvents = "none";
-  btn.style.opacity = "0.5";
+function chatWatchCardHtml(d) {
+  const help = d.watching
+    ? "正在监听新消息。关闭后停止 AI 工作台的普通监听；私聊中转由独立工作台控制。"
+    : "当前未开启 AI 工作台的普通监听。开启后恢复记录，机器人回复开关保持原样。";
+  return secHtml("", infoRow("监听此会话", switchHtml(Boolean(d.watching),
+    'onchange="toggleChatWatching(this)"', { title: "监听此会话" }), d.watching ? "已监听" : "未监听"), help);
+}
+
+async function toggleChatWatching(input) {
+  const chat = state.detail?.chat;
+  if (!chat) return;
+  await flip(input, async on => {
+    if (!on && !(await uiConfirm({
+      title: "停止监听此会话？",
+      body: "停止后不再记录或回复新消息，之后可在这里重新开启监听。机器人回复开关保持原样。",
+      okText: "停止监听",
+      danger: true,
+    }))) {
+      input.checked = true;
+      return;
+    }
+    const res = await writeConfig("chat", { chat, watch_list: on ? "listen" : "" });
+    if (state.detail?.chat === chat) state.detail = res.detail;
+    state.config = res.config;
+    syncToast(res, on ? "已开启监听" : "已停止监听");
+    await loadChats(true);
+    if (state.view === "chat" && state.sel === chat && state.tab === "config") renderTab();
+  });
+}
+
+async function removeChatFromPanel(button) {
+  if (button.dataset.busy) return;
+  const chat = state.detail?.chat;
+  if (!chat) return;
+  button.dataset.busy = "1";
   try {
-    const res = await writeConfig("chat", { watch_list: "" });
-    syncToast(res, "已停止监听");
-    await loadChats(false);
+    if (!(await uiConfirm({
+      title: "移除此会话？",
+      body: "移除后从 AI回复隐藏并暂停该会话的 AI 功能，不影响私聊中转。配置、机器人开关和聊天记录保留，通过「+」重新加入即可恢复。",
+      okText: "移除会话", danger: true,
+    }))) return;
+    const res = await serializeWrite(() => api("/api/agent/chat/remove", { chat }));
+    state.config = res.config;
+    state.chats = state.chats.filter(c => c.chat !== chat);
+    state.recent = state.recent.filter(c => c.chat !== chat);
+    syncToast(res, "已移除会话，配置已保留");
+    if (state.view === "chat" && state.sel === chat) {
+      state.detail = null;
+      state.sel = null;
+      selectSystem("overview", "menu");
+    }
+    await loadChats(true);
   } catch (e) {
-    toast("操作失败：" + e.message);
-    btn.dataset.busy = "";
-    btn.style.pointerEvents = "";
-    btn.style.opacity = "";
+    toast("移除失败：" + e.message);
+  } finally {
+    delete button.dataset.busy;
   }
 }

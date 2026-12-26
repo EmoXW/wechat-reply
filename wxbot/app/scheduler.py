@@ -38,6 +38,7 @@ import uuid
 from ai import usage
 
 from .. import features
+from ..core.private_mode import private_ai_task
 from ..core.config import (chat_llm_cfg, chat_members, chat_proactive_enabled, chat_quiet_hours, chat_timezone,
                            resolve_chat_profiles)
 from ..core.log import log
@@ -417,6 +418,7 @@ class ProactiveScheduler:
                 continue
         return min((d for d in days if d >= 0), default=0)
 
+    @private_ai_task
     def _process_reminder(self, rem: dict, now: float):
         plugin = features.pusher(rem["kind"])
         if plugin is not None:
@@ -685,6 +687,7 @@ class ProactiveScheduler:
         return f"提醒一下：{rem['title']}（{timing}）"
 
     # ---- plugin events (immediate pushes gated uniformly) --------------------
+    @private_ai_task
     def _process_watcher_event(self, ev: dict, now: float):
         """Events that go out right away (scheduled plugin pushes go through the reminders table instead)."""
         chat = ev["chat"]

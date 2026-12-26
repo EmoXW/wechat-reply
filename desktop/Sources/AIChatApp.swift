@@ -245,7 +245,7 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: setupComplete ? 10 : 14) {
             HStack { Text("三步，即可开始").font(.system(size: 12, weight: .medium)).foregroundStyle(Color(hex: 0x68716D)); Spacer(); LineIcon("sparkles", size: 14).foregroundStyle(Palette.muted) }
             step(1, "启动本机服务", "Python 和微信接入组件已包含在 App 中", done: m.runningCount == 3)
-            step(2, "扫码登录助手微信", "在管理面板里完成登录", done: m.authenticated)
+            step(2, "扫码登录助手微信", "在AI回复里完成登录", done: m.authenticated)
             step(3, "选择管理员，全局开启", "无需逐个勾选好友；引用消息即可回复", done: m.relayEnabled && m.administrator != "尚未选择")
         }.padding(18).frame(maxWidth: .infinity, alignment: .leading).nativeCard(subtle: setupComplete)
     }
@@ -306,7 +306,7 @@ struct SettingsScreen: View {
                     Divider().padding(.horizontal, 20)
                     settingRow("独立运行环境", detail: "内置 Python 3.14 与微信接入组件，无需系统 Python 或 Docker") { statusPill("已包含", color: Palette.green) }
                     Divider().padding(.horizontal, 20)
-                    settingRow("管理面板", detail: m.panelURL.absoluteString) { Button("浏览器打开") { m.openPanelInBrowser() }.buttonStyle(.bordered).disabled(!m.panelReady) }
+                    settingRow("AI回复", detail: m.panelURL.absoluteString) { Button("浏览器打开") { m.openPanelInBrowser() }.buttonStyle(.bordered).disabled(!m.panelReady) }
                 }.nativeCard(interactive: false)
                 HStack(alignment: .top, spacing: 13) {
                     LineIcon("waveform", size: 20).foregroundStyle(Palette.green)

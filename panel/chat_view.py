@@ -23,6 +23,7 @@ from pathlib import Path
 
 from wxbot.app.understand import card_url, command, format_file
 from wxbot.core.config import (
+    chat_removed,
     chat_group_cfg,
     is_group_chat,
     load_config,
@@ -88,6 +89,8 @@ def chats(cfg: dict | None = None) -> list[dict]:
         for chat, n, first, last in con.execute(
                 "select n.chat, n.n, a.event, b.event from (select chat, count(*) n, min(id) first, max(id) last "
                 "from events group by chat) n join events a on a.id = n.first join events b on b.id = n.last").fetchall():
+            if chat_removed(cfg, chat):
+                continue
             first, last = json.loads(first), json.loads(last)
             name, row = first.get("chat_name") or chat, _switch_row(con, chat)
             out.append({"chat": chat, "name": name, "is_group": first.get("is_group", False), "count": n,
@@ -486,6 +489,8 @@ def chat(chat_id: str) -> dict:
         if not it.get("video") and meta.get("video_path"):
             if (vf := _find_video_file(chat_id, m, meta.get("video_path"))):
                 it["video"] = vf
+        if meta.get("relay_status"):
+            it["relay_status"] = meta["relay_status"]
         for k in ("briefs", "progress"):
             if meta.get(k):
                 it[k] = meta[k]
@@ -502,6 +507,7 @@ def chat(chat_id: str) -> dict:
         mtype = mm.get("type") if mm.get("type") in ("emoji", "image") else "text"
         bi = {"kind": "msg", "time": t, "type": mtype, "sender": bot_sender,
               "bot": True, "text": f"[发送状态未确认] {text}" if uncertain else text}
+        bi["reply_source"] = ("管理员中转" if mm.get("relay_kind") == "reply" else "中转通知") if mm.get("relay") else "AI回复"
         if uncertain:
             bi["uncertain"] = True
         if isinstance(mm.get("quote"), dict):

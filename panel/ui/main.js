@@ -45,7 +45,8 @@ document.addEventListener("mousedown", e => {
 loadChats(false);
 // sidebar, login status and overview summary refresh every 10 s (the open chat log follows the 1 s stamp poll)
 setInterval(async () => {
-  await loadRecent();
+  await loadChats(true);
+  renderWorkspaceStatus();
   refreshWxLogin();
   renderSidebar();
   const summary = $("#overviewSummary");
@@ -72,3 +73,18 @@ setInterval(async () => {
 setInterval(() => {
   for (const el of document.querySelectorAll(".ptick")) el.textContent = fmtDur(Date.now() / 1000 - +el.dataset.t0);
 }, 1000);
+
+// Follow draining progress without re-rendering the open chat or interrupting input.
+setInterval(async () => {
+  if (document.hidden) return;
+  try {
+    const previous = state.relayChats.find(c => c.chat === state.sel)?.relay_state;
+    await loadRelayInbox();
+    renderWorkspaceStatus();
+    if (state.workspace === "relay") {
+      renderSidebar();
+      if (state.view === "chat" && state.tab === "config" &&
+          previous !== state.relayChats.find(c => c.chat === state.sel)?.relay_state) renderTab();
+    }
+  } catch {}
+}, 2500);

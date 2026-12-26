@@ -13,6 +13,7 @@
 chats = []                  # e.g. ["wxid_xxxxxxxx"]
 mention = []                # e.g. ["12345678901@chatroom"]
 listen = []
+removed_chats = []           # panel removals: pause all features but preserve settings/history
 
 [wechat]                    # how the bot reaches WeChat (restart the bot after changing it)
 transport = "agent-wechat"  # "agent-wechat": the agent-wechat daemon, signed in by QR (`uv run monitor.py login`);

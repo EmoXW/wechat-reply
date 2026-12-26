@@ -143,3 +143,12 @@ def wait_for_bot_sync(st: Store, target_mtime: float, timeout: float = 1.5) -> d
             return {"bot_running": True, "applied_live": False, "reload_error": "", "sync_pending": True}
         time.sleep(0.08)
         cur = st.get_state(CONFIG_APPLIED_KEY)
+
+
+def private_mode_status(cfg, st):
+    requested = bool((cfg.get('relay') or {}).get('enabled'))
+    saved = st.get_state('private_mode') or {}
+    applied = st.get_state(CONFIG_APPLIED_KEY) or {}
+    if saved and saved.get('pid') == applied.get('pid') and bot_alive(st, applied):
+        return {**saved, 'requested': requested}
+    return {'effective': requested, 'requested': requested, 'switching': False, 'active': 0}

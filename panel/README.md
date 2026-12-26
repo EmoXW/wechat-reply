@@ -12,7 +12,7 @@ through the existing secret endpoint, and deletion blocked while any model refer
 Saved compatible providers expose GET /models through a credential-isolated server endpoint; model controls
 open a searchable picker shared by global roles, per-chat overrides and plugin models, with manual ID fallback.
 
-系统设定 → 私聊中转 (`ui/relay.js`) lets the owner select one administrator from the private-contact directory
+私聊中转 → 中转设置 (`ui/relay.js`) lets the owner select one administrator from the private-contact directory
 and enable a global human relay. It saves `[relay] enabled/owner` through the existing config API; no peer list is needed.
 
 One sidebar, Agent管理面板: every recorded chat (newest first; + in the header opens a WeChat-style picker of the bot
@@ -55,3 +55,5 @@ plugins) are drawn by `sideRowHtml` and `sideGroupHtml`: inset groups on a deskt
 
 The scripts are plain `<script>` files sharing globals (no build step). The tests load all but `main.js` under
 node (`server.ui_js()`) and render the views with fixture data.
+
+「AI回复」只展示已添加的会话。移除仅暂停该会话的 AI 功能，重新添加会恢复配置。「私聊中转」自动收录私聊，支持逐个暂停，双方共用聊天记录。全局切换等待当前私聊回复完成，群聊不受影响。

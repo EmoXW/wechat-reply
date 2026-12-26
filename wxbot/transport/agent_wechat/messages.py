@@ -217,7 +217,7 @@ def build_message(msg: dict, *, contacts, me: str, mode: dict[str, str], my_name
                                member_name=contacts.member_name))
     else:
         ev["text"] = body  # location, contact card, call: the daemon's readable summary
-    if base in (3, 34, 43, 47) and isinstance(q := msg.get("quote"), dict):
+    if (base in (3, 34, 43, 47) or (base == 49 and ev.get("app_type") in (5, 6))) and isinstance(q := msg.get("quote"), dict):
         # a photo, voice, video or sticker sent as a reply. What it answers is context only: unlike a text reply, it
         # is no call for the bot (no quotes_me), but one to somebody else isn't for the bot either.
         ev["quote"] = quote_ref(ev, q, contacts.member_name, me, said)

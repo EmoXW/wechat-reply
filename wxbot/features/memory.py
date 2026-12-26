@@ -9,6 +9,7 @@ import time
 from ai import usage
 
 from ..core import schema
+from ..core.private_mode import private_ai_task
 from ..core.config import (chat_group_cfg, chat_llm_cfg, chat_members, chat_memory_enabled, chat_proactive_enabled,
                            chat_quiet_hours, chat_timezone, resolve_chat_profiles)
 from ..core.cron import Cron, CronError
@@ -574,6 +575,7 @@ class MemoryManager:
         return tools, handlers
 
     # ---- async extraction & daily compaction -------------------------------
+    @private_ai_task
     def extract_chat(self, chat: str, now: float | None = None, force: bool = False) -> dict:
         """Extract episodic summary, core fact deltas, and implicit reminders for one chat."""
         now = time.time() if now is None else now
@@ -776,6 +778,7 @@ class MemoryManager:
             rolled += 1
         return rolled, failed
 
+    @private_ai_task
     def compact_chat(self, chat: str, now: float | None = None, force: bool = False) -> dict:
         """Daily maintenance: expire finished ongoing facts, roll each finished day's episodes into one,
         and merge overflow core facts. A day whose rollup fails leaves today unmarked, so `tick` runs it again

@@ -89,6 +89,10 @@ const stateHtml = (tone, text, title = "") =>
 
 const _savedTab = stored("agentTab");
 let state = {
+  workspace: /(?:^|[?&])workspace=relay(?:&|$)/.test(globalThis.location?.search || "") ? "relay" : "ai",
+  relayChats: [],
+  relayQuery: "",
+  workspacePositions: {},
   view: "chat",          // "system" (概览, 表情包库 and 用量统计 too: state.sysTab) | "chat"
   chats: [],             // /api/agent/chats: whitelisted chats + any with memory rows
   chatsLoaded: false,    // before the first answer, an empty `chats` doesn't mean there are none
@@ -120,7 +124,6 @@ const SYS_GROUPS = [
     { id: "media", label: "媒体与内容", tint: "#FF891B" },
   ],
   [
-    { id: "relay", icon: "chat", label: "私聊中转", tint: "#23C856" },
     { id: "memory", label: "记忆", tint: "#5A59E7" },
     { id: "proactive", label: "提醒", tint: "#FF3559" },
     { id: "red_packet", label: "抢红包", tint: "#F2552C" },
@@ -325,6 +328,7 @@ async function loadChats(keepSel = true) {
     api("/api/agent/chats"),
     api("/api/agent/config"),
     loadRecent(),
+    loadRelayInbox(),
   ]);
   if (cfgRes.status === "fulfilled") state.config = cfgRes.value;
   if (!keepSel) autoOpenWxLogin();
@@ -332,15 +336,16 @@ async function loadChats(keepSel = true) {
     Object.assign(state, { chats: chatsRes.value.chats || [], chatsLoaded: true });
     _paintWxQr();  // the sign-in screen says what the chats will do
   }
+  renderWorkspaceStatus();
   renderSidebar();
-  if (state.view === "system") {
+  if (state.view === "system" && keepSel) {
     renderSystemHeader();
-    if (!hasDirtyConfig()) renderSystemConfig();  // also unsaved sticker descriptions on 表情包库
+    if (!hasDirtyConfig() && state.workspace !== "relay") renderSystemConfig();  // also unsaved sticker descriptions on 表情包库
     return;
   }
   const all = mergedChats();
   if (!keepSel || !state.sel) {
-    const pick = all.find(c => c.chat === state.sel);
+    const pick = all.find(c => c.chat === state.sel) || (state.workspace === "relay" ? all[0] : null);
     if (pick) selectChat(pick.chat);
     else selectSystem("overview", "menu");
   }
@@ -348,12 +353,19 @@ async function loadChats(keepSel = true) {
 
 function mergedChats() {
   const byId = new Map();
-  for (const r of state.recent) byId.set(r.chat, { ...r });
+  if (state.workspace === "relay") {
+    const recent = new Map(state.recent.map(c => [c.chat, c]));
+    return state.relayChats.filter(c => !state.relayQuery || `${c.name} ${c.chat}`.toLowerCase().includes(state.relayQuery.toLowerCase()))
+      .map(c => ({ ...recent.get(c.chat), ...c, last_time: recent.get(c.chat)?.last_time || c.last_time }));
+  }
+  const allowed = new Set(state.chats.map(c => c.chat));
+  for (const r of state.recent) if (allowed.has(r.chat)) byId.set(r.chat, { ...r });
   for (const a of state.chats) {
     const x = byId.get(a.chat);
     byId.set(a.chat, x ? { ...x, agent: a } : { chat: a.chat, name: a.name, on: a.on, is_group: a.is_group, agent: a });
   }
-  return [...byId.values()].sort((a, b) => (b.last_time || 0) - (a.last_time || 0));
+  const removed = new Set(state.config?.shared?.removed_chats || []);
+  return [...byId.values()].filter(c => !removed.has(c.chat)).sort((a, b) => (b.last_time || 0) - (a.last_time || 0));
 }
 const entry = cid => mergedChats().find(c => c.chat === cid);
 
@@ -387,6 +399,12 @@ function updateRows(list, keys, render = key => key) {
 const chatStateHtml = on => stateHtml(on ? "ok" : "idle", on ? "开启" : "关闭");
 
 function renderSidebar() {
+  const relay = state.workspace === "relay";
+  const title = $("#workspaceTitle");
+  if (title) title.textContent = relay ? "私聊中转" : "AI回复";
+  const add = $("#addAiChat"); if (add) add.hidden = relay;
+  const search = $("#relayInboxSearch"); if (search) search.hidden = !relay;
+  for (const b of document.querySelectorAll("[data-workspace]")) b.classList.toggle("on", b.dataset.workspace === state.workspace);
   const cfg = state.config;
   const all = mergedChats();
   // 系统设定 carries 概览's word: the number of things to fix, else whether the settings are live
@@ -398,13 +416,13 @@ function renderSidebar() {
   updateRows($("#sysBar"), [`
     <button type="button" class="nav-row-btn sysitem ${state.view === 'system' ? 'sel' : ''}" onclick="selectSystem(state.sysTab, 'menu')">
       ${UI_ICONS.gear}
-      <span class="nm">系统设定</span>${sysDot}
+      <span class="nm">${relay ? "中转设置" : "系统设定"}</span>${relay ? "" : sysDot}
     </button>`]);
 
   const count = $("#chatCount");
   if (count && count.textContent !== String(all.length)) count.textContent = all.length;
   if (!all.length) {
-    updateRows($("#chatList"), ['<div class="empty">还没有会话<br><span class="muted">点右上角「+」添加一个</span></div>']);
+    updateRows($("#chatList"), [`<div class="empty">${relay ? (state.relayQuery ? "没有匹配的私聊会话" : "暂无中转会话<br><span class=\"muted\">全局中转开启后，收到的私聊会自动出现在这里</span>") : "还没有会话<br><span class=\"muted\">点右上角「+」添加一个</span>"}</div>`]);
     return;
   }
   updateRows($("#chatList"), all.map(c => {
@@ -419,7 +437,7 @@ function renderSidebar() {
         </span>
         <span class="row">
           <span class="pv truncate">${c.last_sender ? esc(c.last_sender) + '：' : ''}${esc(c.last_preview || (c.is_group ? '群聊' : '单聊'))}</span>
-          ${chatStateHtml(c.on)}
+          ${relay ? relayStateHtml(c.relay_state) : chatStateHtml(c.on)}
         </span>
         ${a ? `<span class="meta truncate">
           插件 ${a.plugins_count ?? 0} · 待办 ${a.reminders_count ?? 0}${a.red_packet ? ' · 抢红包' : ''}${a.location?.name ? ' · ' + esc(a.location.name) : ''}
@@ -455,7 +473,8 @@ const selectStats = () => selectSystem("stats");
 // 系统设定: one left-hand list of categories (SYS_CATS); the config is read for every one of them, since the nav's
 // badges and 概览 come from it. 表情包库 reads the sticker catalog and 用量统计 the usage alongside.
 async function selectSystem(tab = state.sysTab, layer = "page") {
-  if (!SYS_CATS.some(c => c.id === tab)) tab = "overview";
+  if (state.workspace === "relay") tab = "relay";
+  else if (!SYS_CATS.some(c => c.id === tab)) tab = "overview";
   const switching = state.view !== "system" || state.sysTab !== tab;
   if (switching && !(await confirmLeaveDirty())) return false;
   if (switching) leavePage();
@@ -480,6 +499,10 @@ async function selectSystem(tab = state.sysTab, layer = "page") {
 }
 
 function renderSystemHeader() {
+  if (state.workspace === "relay") {
+    $("#hdr").innerHTML = `<div class="hrow">${PHONE_BACK}<span class="title">中转设置</span><span class="hdr-tools">${headerStatusHtml(state.config)}</span></div>`;
+    return;
+  }
   const c = state.config;
   const cat = SYS_CATS.find(x => x.id === state.sysTab) || SYS_CATS[0];
   // the path: 系统设定 › 模型与密钥 › DeepSeek; on a sub-page the category goes back to its list
@@ -595,6 +618,11 @@ function systemNavHtml(badges) {
 }
 
 function renderSystemTab() {
+  if (state.workspace === "relay") {
+    bodyEl("sysmode").innerHTML = `<div class="ios-wrap">${relaySettingsHtml(state.config)}</div>`;
+    loadRelayContacts();
+    return;
+  }
   const b = bodyEl("sysmode");
   const menuTop = $(".sys-categories")?.scrollTop;
   const nav = systemNavHtml(sysCategoryBadges(state.config));

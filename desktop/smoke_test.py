@@ -72,6 +72,25 @@ with tempfile.TemporaryDirectory(prefix='wechat-desktop-smoke-') as tmp:
                           headers={'Content-Type': 'application/json', 'Origin': base}, method='POST')
             with http.open(req, timeout=10) as response:
                 return json.load(response)
+        listening = post('/api/agent/config/chat', {'chat': 'wxid_smoke_peer', 'watch_list': ''})
+        assert not listening['detail']['watching'] and listening['detail']['relay_watching']
+        post('/api/agent/config/system', {'updates': {'relay.enabled': False}})
+        post('/api/agent/chat_switch', {'chat': 'wxid_smoke_peer', 'on': True})
+        for watch, expected in [('listen', True), ('', False), ('listen', True)]:
+            listening = post('/api/agent/config/chat', {'chat': 'wxid_smoke_peer', 'watch_list': watch})
+            assert listening['detail']['watching'] is expected
+            assert listening['detail']['on'] is True
+            assert listening['detail']['relay_watching'] is False
+        saved_profile = post('/api/agent/config/chat', {'chat': 'wxid_smoke_peer', 'updates': {'memory': True}})
+        removed_chat = post('/api/agent/chat/remove', {'chat': 'wxid_smoke_peer'})
+        assert 'wxid_smoke_peer' in removed_chat['config']['shared']['removed_chats']
+        with http.open(base + '/api/agent/chats', timeout=2) as response:
+            assert all(c['chat'] != 'wxid_smoke_peer' for c in json.load(response)['chats'])
+        restored = post('/api/agent/config/chat', {'chat': 'wxid_smoke_peer', 'watch_list': 'listen'})
+        assert restored['detail']['profile'] == saved_profile['detail']['profile']
+        assert restored['detail']['on'] is True and restored['detail']['watching'] is True
+        with http.open(base + '/static/config.js', timeout=2) as response:
+            assert b'toggleChatWatching' in response.read()
         custom = post('/api/agent/provider/save', {'id': 'desktop_smoke', 'label': 'Desktop test',
                       'api': 'chat', 'base_url': catalog_url})
         row = next(p for p in custom['config']['models']['providers'] if p['id'] == 'desktop_smoke')
@@ -89,7 +108,7 @@ with tempfile.TemporaryDirectory(prefix='wechat-desktop-smoke-') as tmp:
         assert 'desktop_smoke' not in [p['id'] for p in removed['config']['models']['providers']]
         with http.open(base + '/static/providers.js', timeout=2) as response:
             assert b'openProviderModelPicker' in response.read()
-        print('Shipped panel, relay, provider catalog discovery and model selection: OK')
+        print('Shipped panel, relay, provider catalog discovery, model selection, chat listening and removal/restore: OK')
     finally:
         catalog_server.shutdown(); catalog_server.server_close(); catalog_thread.join(timeout=2)
         p.terminate()

@@ -18,6 +18,7 @@ from ..features import deep_analysis, records
 from ..infra import runtime
 from ..readers import sites
 from . import bootstrap
+from ..core.private_mode import PrivateMode
 
 
 def _bind_bot_account(store, wechat, kind: str):
@@ -89,12 +90,12 @@ class ConfigReloader:
     def _fingerprint(self):
         return _file_sig(self.base_path), _file_sig(self.local_path)
 
-    def record_status(self, *, ok: bool, error: str = ""):
+    def record_status(self, *, ok: bool, error: str = "", fingerprint=None):
         """For the /agent page: which config the bot runs (by the files' mtimes) and whether the last load worked."""
         from ..core.store import CONFIG_APPLIED_KEY
         self.store.set_state(CONFIG_APPLIED_KEY, {
-            "applied_at": time.time(), "local_mtime": _file_mtime(self.local_path),
-            "base_mtime": _file_mtime(self.base_path), "pid": os.getpid(), "ok": ok, "error": error})
+            "applied_at": time.time(), "local_mtime": (fingerprint[1][0] / 1e9 if fingerprint[1] else None) if fingerprint else _file_mtime(self.local_path),
+            "base_mtime": (fingerprint[0][0] / 1e9 if fingerprint[0] else None) if fingerprint else _file_mtime(self.base_path), "pid": os.getpid(), "ok": ok, "error": error})
 
     def wait_until_converted(self, cfg: dict) -> dict:
         """`cfg`, once it holds no setting in the old layout: the bot starts with what the owner switched off still
@@ -143,7 +144,7 @@ class ConfigReloader:
             log(f"config reload failed ({type(e).__name__}: {e}); keeping the previous config")
             self.record_status(ok=False, error=f"{type(e).__name__}: {e}")
             return False
-        self.record_status(ok=True)
+        self.record_status(ok=True, fingerprint=fp)
         return True
 
     def start(self):
@@ -268,6 +269,7 @@ def run(cfg, dry_run, config_path: str = os.path.join(ROOT, "config.toml")):
         live_cfg = [cfg]
         usage.set_sink(store.record_usage)  # a dry run still calls the models
         runtime.set_store(store)  # last read per 系统插件, for the /agent panel
+        store.relay_threads()
         # rotate data/monitor.log, expire old data/media, keep the bot's Bilibili login fresh (a dry run reads links too)
         wake = housekeeping.start(lambda: live_cfg[0], on_tick=lambda: bili.maybe_refresh_cookie(store, live_cfg[0]))
         bili.set_refresh_hook(store, wake)
@@ -284,13 +286,16 @@ def run(cfg, dry_run, config_path: str = os.path.join(ROOT, "config.toml")):
         files.set_fetcher(wechat.fetch_file)
         records.set_fetcher(wechat.fetch_record_image)
         pipeline = Pipeline(cfg, store, wechat, dry_run=dry_run)
+        private_mode = pipeline.private_mode = PrivateMode(bool((cfg.get("relay") or {}).get("enabled")), store)
+
+        wechat.private_switch = private_mode
 
         def _resolve_and_record(cur_cfg):
             profile_ids: dict[str, list[str]] = {}
             profs = resolve_chat_profiles(cur_cfg, contacts=wechat.contacts, key_map=profile_ids)
             store.set_state(PROFILE_IDS_KEY, profile_ids)
             store.set_state("chat_names", {c: wechat.contacts.name(c) for c in set(profs) | wechat.targets})
-            unwatched = [c for c in profs if c not in wechat.targets]
+            unwatched = [c for c in profs if c not in wechat.targets and c not in (cur_cfg.get("removed_chats") or [])]
             if unwatched:  # never read: memory and reminders would silently do nothing
                 log("warning: [chat_profiles] lists chats that are not in chats / mention / listen, so they are not "
                     "watched and get no memory or reminders: "
@@ -302,9 +307,12 @@ def run(cfg, dry_run, config_path: str = os.path.join(ROOT, "config.toml")):
         memory = MemoryManager(cfg, store, profiles=profiles, is_chat_on=is_chat_on)
         pipeline.profiles = profiles
         pipeline.memory = memory
+        memory.private_mode = private_mode
         scheduler = ProactiveScheduler(cfg, store, memory, pipeline.deliver_proactive,
                                        profiles=profiles, is_chat_on=is_chat_on, dry_run=dry_run,
                                        shadow=bool((cfg.get("proactive") or {}).get("dry_run", False)))
+
+        scheduler.private_mode = private_mode
 
         def _on_contacts_reload():
             with reload_lock:
@@ -321,18 +329,24 @@ def run(cfg, dry_run, config_path: str = os.path.join(ROOT, "config.toml")):
                 log(f"contacts synced ({len(wechat.targets)} watched chat(s), {len(new_profiles)} profile(s))")
 
         def _apply_reload(new_cfg):
-            with reload_lock:
-                if (new_cfg.get("wechat") or {}) != (live_cfg[0].get("wechat") or {}):
-                    log(f"[wechat] changed: it applies after a restart (still on {kind!r} with the old settings)")
-                live_cfg[0] = new_cfg
-                wechat.reload_config(new_cfg)
-                new_profiles = _resolve_and_record(new_cfg)
-                memory.reload_config(new_cfg, new_profiles)
-                pipeline.reload_config(new_cfg, new_profiles)
-                scheduler.reload_config(new_cfg, new_profiles)
-                if new_profiles:
-                    scheduler.start()
-                log(f"config reloaded ({len(wechat.targets)} watched chat(s), {len(new_profiles)} profile(s))")
+            def apply():
+                with reload_lock:
+                    if (new_cfg.get("wechat") or {}) != (live_cfg[0].get("wechat") or {}):
+                        log(f"[wechat] changed: it applies after a restart (still on {kind!r} with the old settings)")
+                    live_cfg[0] = new_cfg
+                    wechat.reload_config(new_cfg)
+                    new_profiles = _resolve_and_record(new_cfg)
+                    memory.reload_config(new_cfg, new_profiles)
+                    pipeline.reload_config(new_cfg, new_profiles)
+                    scheduler.reload_config(new_cfg, new_profiles)
+                    if new_profiles:
+                        scheduler.start()
+                    log(f"config reloaded ({len(wechat.targets)} watched chat(s), {len(new_profiles)} profile(s))")
+            old_relay, new_relay = live_cfg[0].get("relay") or {}, new_cfg.get("relay") or {}
+            if (bool(old_relay.get("enabled")), old_relay.get("owner")) != (bool(new_relay.get("enabled")), new_relay.get("owner")):
+                private_mode.switch(bool(new_relay.get("enabled")), apply)
+            else:
+                apply()
 
         reloader.start()
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent 管理面板</title>
+<title>AIChat · AI回复与私聊中转</title>
 <link rel="icon" type="image/png" href="/static/wechat-reply.png">
 <link rel="icon" type="image/svg+xml" sizes="any" href="/static/favicon.svg">
 <link rel="apple-touch-icon" href="/static/wechat-reply.png">
@@ -12,17 +12,20 @@
 <body>
 <div class="app" data-layer="menu">
   <aside>
+    <div id="workspaceNav" class="workspace-nav"><button data-workspace="ai" onclick="setWorkspace('ai')">AI回复</button><button data-workspace="relay" onclick="setWorkspace('relay')">私聊中转</button></div>
     <div class="top">
       <img src="/static/wechat-reply.png" alt="" width="32" height="32">
-      <h1>会话 <span id="chatCount"></span></h1>
-      <button class="plus" type="button" title="添加会话" aria-label="添加会话" onclick="addChatPrompt()">
+      <h1><span id="workspaceTitle">AI回复</span> <span id="chatCount"></span></h1>
+      <button id="addAiChat" class="plus" type="button" title="添加会话" aria-label="添加会话" onclick="addChatPrompt()">
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="M4 10h12M10 4v12"/></svg>
       </button>
     </div>
+    <div id="relayInboxSearch" class="relay-inbox-search" hidden><input type="search" aria-label="搜索中转会话" placeholder="搜索会话" oninput="state.relayQuery=this.value; renderSidebar()"></div>
     <div id="chatList"><div class="empty">加载中…</div></div>
     <div id="sysBar"></div>
   </aside>
   <main>
+    <div id="workspaceStatus"></div>
     <header id="hdr"><div class="hrow"><span class="sub">加载中…</span></div></header>
     <div id="body"><div class="empty">加载中…</div></div>
   </main>

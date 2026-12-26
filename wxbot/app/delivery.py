@@ -4,7 +4,7 @@ import os
 import threading
 import time
 
-from ..core.config import is_group_chat
+from ..core.config import chat_removed, is_group_chat, relay_handles_chat
 from ..core.log import log
 from ..core.notify import notice
 from ..features import people, svg
@@ -54,6 +54,10 @@ class Delivery:
             return "the bot is stopping"
         if self.is_stopped():
             return "stop file present"
+        if relay_handles_chat(getattr(self.transport, "cfg", {}), chat):
+            return "private AI paused for relay"
+        if chat_removed(getattr(self.transport, "cfg", {}), chat):
+            return "chat removed"
         mode = self.transport.mode.get(chat)
         if mode is None:
             return "chat no longer watched"

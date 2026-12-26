@@ -48,7 +48,9 @@ struct LocalPanel: NSViewRepresentable {
         web.allowsBackForwardNavigationGestures = true
         context.coordinator.relayOnly = relayOnly
         context.coordinator.reload = reload
-        web.load(URLRequest(url: url))
+        var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+        parts.queryItems = [URLQueryItem(name: "workspace", value: relayOnly ? "relay" : "ai")]
+        web.load(URLRequest(url: parts.url!))
         return web
     }
     func updateNSView(_ web: WKWebView, context: Context) {
@@ -62,25 +64,17 @@ struct LocalPanel: NSViewRepresentable {
         var reload = 0
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { apply(webView) }
         func apply(_ web: WKWebView) {
-            let mode = relayOnly ? "true" : "false"
+            let workspace = relayOnly ? "relay" : "ai"
             let js = """
             (() => {
-              let style = document.getElementById('desktopRelayStyle');
-              if (!style) {
-                style = document.createElement('style'); style.id = 'desktopRelayStyle';
-                style.textContent = 'html[data-desktop-relay="true"] .app > aside {display:none!important} html[data-desktop-relay="true"] .app {grid-template-columns:1fr!important} html[data-desktop-relay="true"] .sys-categories {display:none!important} html[data-desktop-relay="true"] .ios-wrap {max-width:850px}';
-                document.head.appendChild(style);
-              }
-              document.documentElement.dataset.desktopRelay = '\(mode)';
-              if (\(mode)) {
-                let tries = 0;
-                const show = () => {
-                  if (document.documentElement.dataset.desktopRelay !== 'true') return;
-                  if (typeof state !== 'undefined' && state.config && typeof selectSystem === 'function') selectSystem('relay');
-                  else if (++tries < 30) setTimeout(show, 200);
-                };
-                show();
-              }
+              document.documentElement.dataset.desktopWorkspace = '\(workspace)';
+              let tries = 0;
+              const show = () => {
+                if (document.documentElement.dataset.desktopWorkspace !== '\(workspace)') return;
+                if (typeof state !== 'undefined' && state.config && typeof setWorkspace === 'function') setWorkspace('\(workspace)');
+                else if (++tries < 50) setTimeout(show, 200);
+              };
+              show();
             })();
             """
             web.evaluateJavaScript(js, completionHandler: nil)

@@ -1274,6 +1274,18 @@ class Store:
                      summary=r[5], reason=r[6], created_at=r[7]) for r in rows]
 
     # ---- watcher key-value state -------------------------------------------
+    def relay_threads(self):
+        """Persistently discover the relay inbox, migrating old history once per database."""
+        with self.transaction():
+            threads = self.get_state("relay_threads", {}) or {}
+            if not self.get_state("relay_threads:migrated"):
+                names = self.get_state("chat_names", {}) or {}
+                for chat, at in self.db.execute("select chat, max(time) from messages where json_extract(meta, '$.relay') = 1 group by chat"):
+                    threads.setdefault(chat, {"name": names.get(chat, chat), "at": at})
+                self.set_state("relay_threads", threads)
+                self.set_state("relay_threads:migrated", True)
+            return threads
+
     def get_state(self, key: str, default=None):
         with self.lock:
             row = self.db.execute("select value from watcher_state where key = ?", (key,)).fetchone()

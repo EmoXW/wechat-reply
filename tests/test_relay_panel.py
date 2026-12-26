@@ -44,7 +44,7 @@ class RelayPanelTests(unittest.TestCase):
     def test_picker_filters_saves_and_restores_after_errors(self):
         run_ui_js(self, r'''
 (async () => {
-  state.view = 'system'; state.sysTab = 'relay';
+  state.workspace='relay'; state.view = 'system'; state.sysTab = 'relay';
   state.config = { transport:'agent-wechat', bound_account:'wxid_c', shared:{relay:{enabled:false,owner:''}}, chat_names:{} };
   renderSystemTab = () => {};
   toast = () => {};
@@ -59,7 +59,7 @@ class RelayPanelTests(unittest.TestCase):
   await loadRelayContacts(true);
   must(relayUi.rows.length === 2, 'only two eligible private contacts');
   let html = relaySettingsHtml(state.config);
-  must(SYS_CATS.some(x => x.id === 'relay'), 'navigation entry');
+  must(!SYS_CATS.some(x => x.id === 'relay'), 'relay absent from AI system settings');
   must(html.includes('type="radio"') && html.includes('所有好友'), 'admin single-select and global scope');
   must(html.includes('&lt;Bob&gt;') && !html.includes('<Bob>'), 'names escaped');
   must(!html.includes('room@chatroom') && !html.includes('gh_service'), 'no groups or service accounts');
@@ -67,10 +67,11 @@ class RelayPanelTests(unittest.TestCase):
   must(!relayContactListHtml().includes('wxid_b'), 'search filters contacts');
   relayUi.query = '';
   let payload;
-  writeConfig = async (scope, body) => { payload=body; return {config:{...state.config,shared:{relay:body.updates.relay}}}; };
+  loadRelayInbox=async()=>{}; renderSidebar=()=>{};
+  writeConfig = async (scope, body) => { payload=body; const relay={...state.config.shared.relay}; for(const [k,v] of Object.entries(body.updates)) relay[k.slice(6)]=v; return {config:{...state.config,shared:{relay}}}; };
   applyConfigResult = result => {state.config=result.config;};
   await saveRelaySettings({owner:'wxid_b'});
-  must(payload.updates.relay.owner === 'wxid_b' && !('peers' in payload.updates.relay), 'only administrator saved');
+  must(payload.updates['relay.owner'] === 'wxid_b' && Object.keys(payload.updates).length===1, 'only administrator saved');
   await saveRelaySettings({enabled:true});
   must(state.config.shared.relay.enabled, 'global enabled');
   writeConfig = async () => {throw new Error('save failed');};

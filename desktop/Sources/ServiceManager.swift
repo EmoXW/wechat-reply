@@ -200,7 +200,7 @@ final class ServiceManager: ObservableObject {
         if states[.panel] == true, let c = await json("/api/agent/config") {
             panelReady = true
             let r = ((c["shared"] as? [String: Any])?["relay"] as? [String: Any]) ?? [:]
-            relayEnabled = r["enabled"] as? Bool ?? false
+            relayEnabled = (c["private_mode"] as? [String: Any])?["effective"] as? Bool ?? (r["enabled"] as? Bool ?? false)
             let owner = r["owner"] as? String ?? ""
             administrator = owner.isEmpty ? "尚未选择" : (c["chat_names"] as? [String: String])?[owner] ?? owner
             if let wx = await json("/api/agent/wechat/status") {
@@ -223,7 +223,11 @@ final class ServiceManager: ObservableObject {
         logText = data.isEmpty ? "当前还没有新的日志。" : String(decoding: data, as: UTF8.self)
     }
     func openData() { NSWorkspace.shared.open(dataURL) }
-    func openPanelInBrowser() { NSWorkspace.shared.open(panelURL) }
+    func openPanelInBrowser() {
+        var url = URLComponents(url: panelURL, resolvingAgainstBaseURL: false)!
+        url.queryItems = [URLQueryItem(name: "workspace", value: page == .relay ? "relay" : "ai")]
+        NSWorkspace.shared.open(url.url!)
+    }
     func copyLogs() { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(logText, forType: .string) }
     func setLogin(_ enabled: Bool) {
         do {
@@ -241,7 +245,7 @@ enum ManagerError: LocalizedError {
 enum ServiceKind: String, CaseIterable, Identifiable {
     case wechat, bot, panel
     var id: String { rawValue }
-    var title: String { switch self { case .wechat: return "微信连接"; case .bot: return "消息助手"; case .panel: return "管理面板" } }
+    var title: String { switch self { case .wechat: return "微信连接"; case .bot: return "消息助手"; case .panel: return "AI回复" } }
     var subtitle: String { switch self { case .wechat: return "连接与扫码登录"; case .bot: return "双向中转与智能回复"; case .panel: return "配置、会话与管理员" } }
     var symbol: String { switch self { case .wechat: return "bubble.left.and.bubble.right"; case .bot: return "arrow.triangle.branch"; case .panel: return "rectangle.3.group" } }
     var logFile: String { switch self { case .wechat: return "wechat.log"; case .bot: return "monitor.log"; case .panel: return "panel.log" } }
@@ -249,7 +253,7 @@ enum ServiceKind: String, CaseIterable, Identifiable {
 enum Destination: String, CaseIterable, Identifiable {
     case dashboard, relay, panel, logs, settings
     var id: String { rawValue }
-    var title: String { switch self { case .dashboard: return "运行概览"; case .relay: return "私聊中转"; case .panel: return "管理面板"; case .logs: return "运行日志"; case .settings: return "偏好设置" } }
+    var title: String { switch self { case .dashboard: return "运行概览"; case .relay: return "私聊中转"; case .panel: return "AI回复"; case .logs: return "运行日志"; case .settings: return "偏好设置" } }
     var symbol: String { switch self { case .dashboard: return "square.grid.2x2"; case .relay: return "arrow.left.arrow.right"; case .panel: return "bubble.left.and.bubble.right"; case .logs: return "text.alignleft"; case .settings: return "slider.horizontal.3" } }
     var detail: String { switch self { case .dashboard: return "所有服务，一目了然。"; case .relay: return "选一个管理员，接住每一条私聊。"; case .panel: return "扫码登录、管理会话与配置助手。"; case .logs: return "查看本机服务的实时运行记录。"; case .settings: return "把工作方式调整成你喜欢的样子。" } }
 }

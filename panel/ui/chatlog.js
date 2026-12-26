@@ -276,6 +276,7 @@ function strip(c) {
 // The header and the log load independently. Keep the switch value tied to
 // its chat so a late header refresh cannot lose it or show the previous one.
 function syncChatStatus() {
+  if (state.workspace === "relay") return;
   const btn = $("#cvStatus");
   if (!btn || cv.status?.chat !== state.sel) return;
   const on = cv.status.on;
@@ -609,6 +610,8 @@ function msgHtml(i, c, previous, { terms = null, itemIdx = null } = {}) {
     inner = `<div class="bub">${hlLinkify(i.text ?? `[${i.type}]`, terms)}</div>`;
     if (i.video) inner += videoCard(i, terms);
   }
+  if (i.reply_source) inner += `<div class="message-origin">${esc(i.reply_source)}</div>`;
+  if (i.relay_status) inner += `<div class="message-origin">${esc(({sent:"已中转",replied:"已回复",paused:"中转已暂停",failed:"中转失败",uncertain:"发送结果待确认"})[i.relay_status] || i.relay_status)}</div>`;
   if (i.quote) inner += quoteHtml(i.quote, terms);
   if (i.type === "emoji" && i.emoji_img && i.emoji_desc)
     inner += `<div class="brief"><b>表情</b>${hlEsc(i.emoji_desc, terms)}</div>`;
