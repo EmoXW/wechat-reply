@@ -20,6 +20,7 @@ BUILTIN = (
     "wxbot.app.relay",          # private-chat human relay config
     "wxbot.readers.web",        # 链接解析 and 公众号; the [links] table (readers/sites.py)
     "wxbot.features.abilities",  # what the reply model is told it can do here
+    "wxbot.features.web_search",
     "wxbot.features.links",     # 链接阅读回复工具 (read_link)
     "wxbot.features.files",     # 文件; [files]
     "wxbot.features.records",   # 转发的聊天记录里的图片 (read_record_images)

@@ -65,7 +65,7 @@ const SYS_PAGES = {
         f("llm.group_prompt", "群聊补充提示词", { kind: "longstr", help: "只在群聊里接在回复提示词后面" }),
       ] },
       { title: "回复能力", fields: [
-        f("llm.web_search", "联网搜索", { help: "天气、新闻、价格等实时问题先上网查（OpenAI / OpenRouter 支持）" }),
+        f("llm.web_search", "联网搜索", { help: "联网搜索总开关，同时控制供应商原生搜索和免费网页搜索插件；插件还需开启自身开关" }),
         f("llm.location", "默认搜索地区", { kind: "search_location", help: "问「今天天气」时默认按哪里查；每个会话可单独覆盖" }),
         f("llm.wechat_emoji", "使用微信表情", { help: "回复里用 [微笑] 这类微信自带表情，不用 emoji 字符" }),
         f("reply.typing", "显示「正在输入…」", { when: AGENT_WECHAT, help: "单聊里写回复时，对方手机上能看到；群聊没有这个状态" }),

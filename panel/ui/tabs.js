@@ -733,7 +733,7 @@ function plugNavClick(id) {
 
 function plugNavHtml(d, sel) {
   const attached = d.plugins || {};
-  const nAvail = (d.available_plugins || []).filter(p => !(p.id in attached)).length;
+  const nAvail = (d.available_plugins || []).filter(p => !p.global_tool && !(p.id in attached)).length;
   const row = (id, label, icon, trail, dot) => sideRowHtml({
     on: sel === id, label, icon, trail, dot, attrs: `data-plug="${esc(id)}" onclick="plugNavClick(this.dataset.plug)"`,
   });
@@ -792,7 +792,7 @@ const plugHomeLink = (p, text) => {
 
 function viewPluginCatalog(d) {
   const attached = d.plugins || {};
-  const avail = (d.available_plugins || []).filter(p => !(p.id in attached));
+  const avail = (d.available_plugins || []).filter(p => !p.global_tool && !(p.id in attached));
   const row = p => rowHtml(
       `<div class="set-title-row"><span class="set-title">${esc(p.name)}</span>`
         + `${p.category ? tagHtml(p.category) : ""}</div>${helpHtml(esc(p.description || p.id))}`,

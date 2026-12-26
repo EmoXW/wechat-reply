@@ -17,7 +17,7 @@ DESKTOP = ROOT / 'desktop'
 BUILD = DESKTOP / 'build'
 DIST = ROOT / 'dist'
 APP = DIST / 'AIChat.app'
-VERSION = '1.0.9'
+VERSION = '1.1.3'
 WX_SHA256 = 'def6bb4db99cfd69eda0011201a44eda4b58d4f62a0d803e9e725696427f3243'
 
 
@@ -104,7 +104,7 @@ def build(args):
     plist = {
         'CFBundleIdentifier': 'app.emoxw.AIChat', 'CFBundleName': 'AIChat',
         'CFBundleDisplayName': 'AIChat', 'CFBundleExecutable': 'AIChat',
-        'CFBundlePackageType': 'APPL', 'CFBundleShortVersionString': VERSION, 'CFBundleVersion': '10',
+        'CFBundlePackageType': 'APPL', 'CFBundleShortVersionString': VERSION, 'CFBundleVersion': '14',
         'CFBundleIconFile': 'AppIcon.icns', 'LSMinimumSystemVersion': '14.0',
         'LSApplicationCategoryType': 'public.app-category.productivity',
         'NSHighResolutionCapable': True, 'NSPrincipalClass': 'NSApplication',

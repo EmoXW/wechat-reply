@@ -44,7 +44,7 @@ https://github.com/user-attachments/assets/00425c0c-0069-4ba0-b0e5-473a80d71c48
 
 本仓库基于 [HansSJTU/wechat-reply](https://github.com/HansSJTU/wechat-reply) 扩展，保留原项目功能与 GPL-3.0-or-later 许可证，新增 macOS 原生桌面管理器、私聊双向中转、自定义模型供应商与模型列表选择。
 
-**[下载 AIChat 1.0.9（Apple Silicon DMG）](https://github.com/EmoXW/wechat-reply/releases/download/desktop-v1.0.9/AIChat-1.0.9-arm64.dmg)** · [所有桌面版本](https://github.com/EmoXW/wechat-reply/releases) · [桌面版使用与构建](desktop/README.md)
+**[下载 AIChat 1.1.3（Apple Silicon DMG）](https://github.com/EmoXW/wechat-reply/releases/download/desktop-v1.1.3/AIChat-1.1.3-arm64.dmg)** · [所有桌面版本](https://github.com/EmoXW/wechat-reply/releases) · [桌面版使用与构建](desktop/README.md)
 
 适用于 **Apple Silicon Mac，macOS 14+**。内置 Python、锁定的依赖与微信接入组件，基础启动无需 Docker、Homebrew 或系统 Python。
 
@@ -599,3 +599,9 @@ macOS 官方微信不提供机器人 API，`local` 通道从桌面客户端两�
 ## 开源协议
 
 本项目基于 **GPL-3.0-or-later** 协议开源，详见 [LICENSE](LICENSE)。其中 `local` 通道原生发送模块改编自 GPL-3.0 开源代码，来源声明见 [`wxbot/transport/local/setup/NATIVE_SEND_NOTICE.md`](wxbot/transport/local/setup/NATIVE_SEND_NOTICE.md)。
+
+### 独立免费网页搜索
+
+在 AI回复 的「系统设定 → 插件 → 回复工具 → 免费网页搜索」统一开启或关闭，默认开启，所有 AI 会话生效，无需逐个添加。使用 DuckDuckGo 公共搜索页面获取标题和链接，无需搜索 API Key，模型需要支持工具调用。搜索词会发送给搜索引擎，可能受网络和限流影响。工具不会启动 Chromium，也不会自动抓取搜索结果网页全文。
+
+「对话与人设 → 联网搜索」是总开关，同时控制原生搜索与免费搜索插件。总开关关闭时，会话级开启也不会生效；总开关开启后，会话仍可单独关闭。免费搜索插件的自身开关也必须开启。

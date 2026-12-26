@@ -181,6 +181,8 @@ def chat_llm_cfg(cfg, chat: str, resolved=None) -> dict:
     if isinstance(prof.get("llm"), dict):
         _merge(out, prof["llm"])
     _flat_over(out, prof, "llm")
+    if (cfg.get("llm") or {}).get("web_search") is False:
+        out["web_search"] = False
     out["models"] = copy.deepcopy(cfg.get("models") or {})
     if isinstance(prof.get("models"), dict):
         _merge(out["models"], prof["models"])

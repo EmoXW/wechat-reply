@@ -525,6 +525,13 @@ const isToolSource = id => (state.config?.available_plugins || []).some(p => p.i
 const sourceTab = id => isToolSource(id) ? "plugins" : "media";
 
 function sourceRowSummary(src) {
+  const globalTool = (state.config?.available_plugins || []).some(p => p.id === src.id && p.global_tool);
+  if (globalTool) {
+    if (!src.enabled) return stateHtml("idle", "全局已关闭");
+    if (src.attention) return stateHtml("bad", "需要处理");
+    if (state.config?.shared?.llm?.web_search === false) return stateHtml("idle", "已开启 · 联网搜索总开关已关闭");
+    return stateHtml("ok", "全局已开启");
+  }
   if (!src.enabled) return stateHtml("idle", "已关闭");
   if (src.attention) return stateHtml("bad", "需要处理");
   const tool = (state.config?.available_plugins || []).find(p => p.id === src.id && p.reply_tool);
