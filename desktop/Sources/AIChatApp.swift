@@ -14,6 +14,7 @@ struct AIChatApp: App {
                 .frame(minWidth: 1020, minHeight: 700)
                 .tint(Palette.green)
                 .onAppear { manager.activate() }
+                .background(MainWindowLifecycle())
         }
         .defaultSize(width: 1180, height: 790)
         .windowStyle(.hiddenTitleBar)
@@ -43,10 +44,39 @@ struct AIChatApp: App {
             Button("退出并停止服务") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
         }
     }
-    private func showWindow() { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
+    private func showWindow() {
+        NSApp.setActivationPolicy(.regular)
+        openWindow(id: "main")
+        NSApp.activate(ignoringOtherApps: true)
+    }
 }
 
 #endif
+
+// Observe only the main SwiftUI window, leaving its existing delegate intact.
+struct MainWindowLifecycle: NSViewRepresentable {
+    func makeNSView(context: Context) -> WindowObserverView { WindowObserverView() }
+    func updateNSView(_ view: WindowObserverView, context: Context) {}
+}
+
+@MainActor
+final class WindowObserverView: NSView {
+    private var closeObserver: NSObjectProtocol?
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
+        closeObserver = nil
+        guard let window else { return }
+        closeObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: window, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { NSApp.setActivationPolicy(.accessory) }
+        }
+    }
+    deinit {
+        if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
+    }
+}
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {

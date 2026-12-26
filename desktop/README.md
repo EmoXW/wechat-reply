@@ -4,13 +4,13 @@ SwiftUI 原生管理器，最低 macOS 14，Apple Silicon。图标直接使用�
 
 ## 使用
 
-[下载 AIChat 1.0.8（Apple Silicon DMG）](https://github.com/EmoXW/wechat-reply/releases/download/desktop-v1.0.8/AIChat-1.0.8-arm64.dmg) · [发布记录及 SHA256 校验文件](https://github.com/EmoXW/wechat-reply/releases/tag/desktop-v1.0.8)
+[下载 AIChat 1.0.9（Apple Silicon DMG）](https://github.com/EmoXW/wechat-reply/releases/download/desktop-v1.0.9/AIChat-1.0.9-arm64.dmg) · [发布记录及 SHA256 校验文件](https://github.com/EmoXW/wechat-reply/releases/tag/desktop-v1.0.9)
 
 把 DMG 中的「AIChat」拖到「应用程序」，双击打开。在运行概览中点击「一键启动」，进入「管理面板」扫码登录助手微信，再到「私聊中转」选择一个管理员并全局开启。无需逐个选择好友。文字中转不需要配置 AI API Key。
 
 App 内置 Python 和 uv.lock 锁定的 Python 依赖、agent-wechat 4.11.0 原生组件，不依赖系统 Python、Node 或 Docker。语音/视频等扩展能力可能还需要系统中的 ffmpeg、yt-dlp；AI 功能需要模型密钥。
 
-- 三个服务由 App 作为子进程管理。关闭主窗口后保留菜单栏，退出 App 会停止它启动的服务。
+- 三个服务由 App 作为子进程管理。关闭主窗口后从 Dock 隐藏，仅保留菜单栏；从菜单栏显示控制台时恢复 Dock 图标，退出 App 会停止它启动的服务。
 - App 不会接管或停止其他安装的服务；专用本机端口为 18766（面板）和 18774（微信接入）。
 - 数据保存在 `~/Library/Application Support/AIChat`。App 更新不会覆盖配置、登录态或聊天记录。
 - 默认不自动启动服务、不注册登录项；可以在偏好设置中开启。
@@ -44,7 +44,7 @@ python3 -m pip install ds-store mac-alias
 /path/to/standalone/python3 desktop/build.py --dmg
 ```
 
-构建结果在 `dist/AIChat.app` 和 `dist/AIChat-1.0.8-arm64.dmg`。`--skip-compile` 复用已有 Swift 二进制，`--dmg-only` 仅生成镜像。构建产物、下载缓存和运行环境均被 git 忽略。
+构建结果在 `dist/AIChat.app` 和 `dist/AIChat-1.0.9-arm64.dmg`。`--skip-compile` 复用已有 Swift 二进制，`--dmg-only` 仅生成镜像。构建产物、下载缓存和运行环境均被 git 忽略。
 
 App 资源中包含 Python 项目源文件、管理器 Swift 源码、构建脚本及许可文本。修改后请重新打包；内置 App 不会自动从上游更新，以保留本 fork 的私聊中转功能。
 
